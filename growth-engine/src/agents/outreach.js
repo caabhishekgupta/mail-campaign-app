@@ -16,6 +16,18 @@ Rules:
 - Do NOT add a signature or unsubscribe line (added automatically).
 Return ONLY JSON: {"subject":"<max 7 words, lowercase ok, no clickbait>","body":"<email text; use \\n for new lines; never put a double-quote character inside values, use single quotes>"}`;
 
+// Salvage a plain-text or half-JSON email: "Subject: ..." line (or "subject":"...") + body.
+export function plainEmail(text) {
+  let t = String(text || "").replace(/```(?:json)?/gi, "").trim();
+  const js = t.match(/"subject"\s*:\s*"([^"]{1,120})"[\s\S]*?"body"\s*:\s*"([\s\S]{20,})/);
+  if (js) return { subject: js[1], body: js[2].replace(/"\s*}?\s*$/, "").replace(/\\n/g, "\n").trim() };
+  const m = t.match(/^\s*subject\s*:\s*(.+)$/im);
+  let body = m ? t.slice(t.indexOf(m[0]) + m[0].length) : t;
+  body = body.replace(/^\s*body\s*:\s*/i, "").trim();
+  if (body.split(/\s+/).length < 20 || /^[\[{]/.test(body)) return null;
+  return { subject: m ? m[1].trim() : "", body };
+}
+
 function gaps(c) { return String(c.step_gaps || "0,3,7").split(",").map((x) => Math.max(0, Number(x) || 0)); }
 
 export async function writeEmail(campaign, lead, step, prevSubject) {
@@ -25,12 +37,13 @@ Call to action: ${campaign.cta || "ask them to reply"}
 Language: ${campaign.language || "English"} (use Hinglish only if asked)
 This is email ${step + 1} of ${gaps(campaign).length} ${step === 0 ? "(first contact)" : `(follow-up; previous subject was "${prevSubject}" — keep it short, add one new useful point, don't repeat)`}.
 Facts about the recipient's business (use only these): ${JSON.stringify(facts)}`;
+  const r = await runAI({ agent: "outreach-writer", system: WRITER_SYSTEM, prompt: prompt + "\n\nOutput the JSON object only.", maxTokens: 1500 });
   let j;
-  try { j = parseJSON((await runAI({ agent: "outreach-writer", system: WRITER_SYSTEM, prompt, maxTokens: 700 })).text); }
+  try { j = parseJSON(r.text); }
   catch (err) {
     if (!/no JSON|incomplete/i.test(err.message)) throw err;
-    // one retry with a stricter instruction
-    j = parseJSON((await runAI({ agent: "outreach-writer", system: WRITER_SYSTEM, prompt: prompt + "\n\nReply with the JSON object only, starting with { and ending with }.", maxTokens: 700 })).text);
+    j = plainEmail(r.text);   // model wrote the email as plain text — salvage it instead of paying again
+    if (!j) { log("outreach", `Writer reply not usable: ${String(r.text).replace(/\s+/g, " ").slice(0, 200)}`, "warn"); throw err; }
   }
   if (!j.body || j.body.length < 20) throw new Error("Writer returned empty email");
   return { subject: String(j.subject || prevSubject || "quick question").slice(0, 90), body: String(j.body).trim() };
