@@ -99,7 +99,7 @@ async function callAnthropic(key, { system, prompt, search, maxTokens }) {
   const text = (d.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
   const sources = [];
   for (const b of d.content || []) if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) if (r.url) sources.push({ url: r.url, title: r.title });
-  return { text, sources, model, inTok: d.usage?.input_tokens || 0, outTok: d.usage?.output_tokens || 0, searches: d.usage?.server_tool_use?.web_search_requests || 0 };
+  return { text: text || (d.stop_reason && d.stop_reason !== "end_turn" ? `[stop_reason=${d.stop_reason}; blocks=${(d.content||[]).map((b)=>b.type).join(",")}]` : text), sources, model, inTok: d.usage?.input_tokens || 0, outTok: d.usage?.output_tokens || 0, searches: d.usage?.server_tool_use?.web_search_requests || 0 };
 }
 
 async function callGemini(key, { system, prompt, search, maxTokens }) {
@@ -143,7 +143,7 @@ export async function testKey(key) {
 export function parseJSON(text) {
   const t = String(text || "").replace(/```(?:json)?/gi, "");
   const starts = [t.indexOf("["), t.indexOf("{")].filter((i) => i >= 0);
-  if (!starts.length) throw new Error("AI returned no JSON");
+  if (!starts.length) throw new Error("AI returned no JSON: " + t.replace(/\s+/g, " ").slice(0, 160));
   const s = Math.min(...starts); const open = t[s], close = open === "[" ? "]" : "}";
   const e = t.lastIndexOf(close);
   try { return JSON.parse(t.slice(s, e + 1)); } catch {}
