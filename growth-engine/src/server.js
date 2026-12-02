@@ -126,7 +126,7 @@ app.get("/api/missions", auth, (req, res) => {
 const SEGMENTS = ["ca_client", "web_pitch", "software", "partner", "affiliate"];
 app.post("/api/missions", auth, (req, res) => {
   const b = req.body || {}; if (!b.name || !b.description || !SEGMENTS.includes(b.segment)) return res.status(400).json({ error: "Name, segment and description required" });
-  const r = db.prepare("INSERT INTO missions(name,segment,source,description,daily_target,active) VALUES(?,?,?,?,?,0)").run(b.name, b.segment, b.source === "maps" ? "maps" : "web", b.description, Math.min(500, +b.daily_target || 50));
+  const r = db.prepare("INSERT INTO missions(name,segment,source,description,daily_target,active) VALUES(?,?,?,?,?,0)").run(b.name, b.segment, b.source === "maps" ? "maps" : "web", b.description, Math.min(100000, +b.daily_target || 50));
   res.json({ id: r.lastInsertRowid });
 });
 app.put("/api/missions/:id", auth, (req, res) => {
@@ -134,7 +134,7 @@ app.put("/api/missions/:id", auth, (req, res) => {
   const b = req.body || {};
   db.prepare("UPDATE missions SET name=?, segment=?, source=?, description=?, daily_target=?, active=? WHERE id=?").run(
     b.name ?? m.name, SEGMENTS.includes(b.segment) ? b.segment : m.segment, b.source ?? m.source, b.description ?? m.description,
-    b.daily_target !== undefined ? Math.min(500, +b.daily_target) : m.daily_target, b.active === undefined ? m.active : b.active ? 1 : 0, m.id);
+    b.daily_target !== undefined ? Math.min(100000, +b.daily_target) : m.daily_target, b.active === undefined ? m.active : b.active ? 1 : 0, m.id);
   if (b.active !== undefined) log("missions", `${m.name} switched ${b.active ? "ON" : "OFF"}`);
   res.json({ ok: true });
 });
@@ -284,6 +284,7 @@ app.post("/api/replies/:id/handled", auth, (req, res) => { db.prepare("UPDATE re
 // ---------- settings ----------
 app.get("/api/settings", auth, (req, res) => res.json({
   monthly_budget_usd: +getSetting("monthly_budget_usd"), tick_minutes: +getSetting("tick_minutes"),
+  parallel_workers: +getSetting("parallel_workers", "1"), unlimited_mode: getSetting("unlimited_mode", "0") === "1",
   anthropic_search_tool: getSetting("anthropic_search_tool"), pricing: getJSON("pricing", {}),
   send_window: getSetting("send_window"), send_days: getSetting("send_days"), sender_address: getSetting("sender_address"), public_base_url: getSetting("public_base_url"),
   notify_whatsapp_phone: getSetting("notify_whatsapp_phone") || "", notify_email: getSetting("notify_email") || "", callmebot_key_set: !!getSetting("callmebot_key_enc"),
@@ -292,6 +293,8 @@ app.post("/api/settings", auth, (req, res) => {
   const b = req.body || {};
   if (b.monthly_budget_usd !== undefined) setSetting("monthly_budget_usd", Math.max(0, +b.monthly_budget_usd));
   if (b.tick_minutes !== undefined) { setSetting("tick_minutes", Math.max(1, +b.tick_minutes)); scheduler.start(); }
+  if (b.parallel_workers !== undefined) setSetting("parallel_workers", Math.min(20, Math.max(1, Math.floor(+b.parallel_workers) || 1)));
+  if (b.unlimited_mode !== undefined) { setSetting("unlimited_mode", b.unlimited_mode ? "1" : "0"); if (b.unlimited_mode) setTimeout(scheduler.tick, 500); }
   if (b.anthropic_search_tool) setSetting("anthropic_search_tool", b.anthropic_search_tool);
   if (b.pricing && typeof b.pricing === "object") setJSON("pricing", b.pricing);
   for (const k of ["send_window", "send_days", "sender_address", "public_base_url", "notify_whatsapp_phone", "notify_email"]) if (b[k] !== undefined) setSetting(k, String(b[k]).trim());

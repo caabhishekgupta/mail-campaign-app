@@ -7,7 +7,7 @@ import { runMissionStep, leadsToday } from "./agents/leadFinder.js";
 import { outreachTick } from "./agents/outreach.js";
 import { inboxTick } from "./agents/inbox.js";
 
-let running = false, timer = null;
+let running = false, timer = null, workDone = false;
 export const state = { status: "stopped", lastTick: null, lastError: null, pausedReason: null, lastSent: 0, lastInbox: 0 };
 
 async function safe(name, fn) {
@@ -19,7 +19,7 @@ async function safe(name, fn) {
 }
 
 export async function tick() {
-  if (running) return; running = true; state.lastTick = new Date().toISOString();
+  if (running) return; running = true; workDone = false; state.lastTick = new Date().toISOString();
   try {
     if (getSetting("engine_on") !== "1") { state.status = "stopped"; return; }
     state.status = "running"; state.pausedReason = null;
@@ -31,18 +31,28 @@ export async function tick() {
 
     if (budgetLeft() <= 0) { setPaused("Monthly AI budget reached — auto-resumes next month or when you raise the budget"); return; }
     const missions = db.prepare("SELECT * FROM missions WHERE active=1 ORDER BY id").all();
-    const pending = missions.filter((m) => leadsToday(m.id) < m.daily_target);
+    const unlimited = getSetting("unlimited_mode", "0") === "1";
+    const pending = unlimited ? missions : missions.filter((m) => leadsToday(m.id) < m.daily_target);
     if (!pending.length) { if (!missions.length) setPaused("No lead mission switched on"); else setPaused("Daily lead targets reached — continues tomorrow"); return; }
     const last = (id) => db.prepare("SELECT MAX(id) m FROM mission_queries WHERE mission_id=?").get(id).m || 0;
-    const m = pending.sort((a, b) => last(a.id) - last(b.id))[0];
-    await runMissionStep(m);
+    const workers = Math.min(20, Math.max(1, Number(getSetting("parallel_workers", "1")) || 1));
+    const picked = pending.sort((a, b) => last(a.id) - last(b.id)).slice(0, workers);
+    const results = await Promise.allSettled(picked.map((m) => runMissionStep(m)));
+    const hard = results.find((r) => r.status === "rejected" && (r.reason instanceof BudgetExceeded || r.reason instanceof NoKeyAvailable));
+    if (hard) throw hard.reason;
+    for (const r of results) if (r.status === "rejected") log("scheduler", `mission step: ${r.reason?.message || r.reason}`, "error");
+    workDone = true;
     state.lastError = null;
   } catch (e) {
     state.lastError = e.message;
     if (e instanceof BudgetExceeded) setPaused(e.message);
     else if (e instanceof NoKeyAvailable) setPaused(e.message + " — retrying automatically");
     else log("scheduler", e.message, "error");
-  } finally { running = false; }
+  } finally {
+    running = false;
+    // Unlimited mode: chain the next step right away instead of waiting for the timer.
+    if (workDone && getSetting("unlimited_mode", "0") === "1" && getSetting("engine_on") === "1" && process.env.NODE_ENV !== "test") setTimeout(tick, 2000);
+  }
 }
 function setPaused(reason) {
   if (state.pausedReason !== reason) log("scheduler", `Lead finder paused: ${reason}`, "warn");
