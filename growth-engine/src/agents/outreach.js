@@ -25,8 +25,13 @@ Call to action: ${campaign.cta || "ask them to reply"}
 Language: ${campaign.language || "English"} (use Hinglish only if asked)
 This is email ${step + 1} of ${gaps(campaign).length} ${step === 0 ? "(first contact)" : `(follow-up; previous subject was "${prevSubject}" — keep it short, add one new useful point, don't repeat)`}.
 Facts about the recipient's business (use only these): ${JSON.stringify(facts)}`;
-  const r = await runAI({ agent: "outreach-writer", system: WRITER_SYSTEM, prompt, maxTokens: 700 });
-  const j = parseJSON(r.text);
+  let j;
+  try { j = parseJSON((await runAI({ agent: "outreach-writer", system: WRITER_SYSTEM, prompt, maxTokens: 700 })).text); }
+  catch (err) {
+    if (!/no JSON|incomplete/i.test(err.message)) throw err;
+    // one retry with a stricter instruction
+    j = parseJSON((await runAI({ agent: "outreach-writer", system: WRITER_SYSTEM, prompt: prompt + "\n\nReply with the JSON object only, starting with { and ending with }.", maxTokens: 700 })).text);
+  }
   if (!j.body || j.body.length < 20) throw new Error("Writer returned empty email");
   return { subject: String(j.subject || prevSubject || "quick question").slice(0, 90), body: String(j.body).trim() };
 }
@@ -157,6 +162,12 @@ export async function sendDue() {
         db.prepare("INSERT INTO outreach(enrollment_id,lead_id,campaign_id,mailbox_id,step,status,error) VALUES(?,?,?,?,?, 'failed', ?)").run(e.id, e.lead_id, e.campaign_id, mb.id, step, String(err.message).slice(0, 300));
         db.prepare("UPDATE mailboxes SET last_error=? WHERE id=?").run(String(err.message).slice(0, 300), mb.id);
         log("outreach", `Send failed (${mb.email} → lead ${e.lead_id}): ${err.message}`, "error");
+        // Writer keeps failing for this lead → skip it so the mailbox moves on (no endless paid retries).
+        const fails = db.prepare("SELECT COUNT(*) n FROM outreach WHERE enrollment_id=? AND status='failed'").get(e.id).n;
+        if (fails >= 2 && /no JSON|incomplete|empty email/i.test(err.message)) {
+          db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id);
+          log("outreach", `Lead ${e.lead_id} skipped after ${fails} failed writes`, "warn"); continue;
+        }
         if (/BudgetExceeded|budget|No active/i.test(err.message) || err.constructor?.name === "BudgetExceeded") return sent;
         break; // try this mailbox again next tick
       }

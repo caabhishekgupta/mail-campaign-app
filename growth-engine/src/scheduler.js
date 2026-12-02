@@ -18,13 +18,13 @@ async function safe(name, fn) {
   }
 }
 
-export async function tick() {
+export async function tick(chained = false) {
   if (running) return; running = true; workDone = false; state.lastTick = new Date().toISOString();
   try {
     if (getSetting("engine_on") !== "1") { state.status = "stopped"; return; }
     state.status = "running"; state.pausedReason = null;
 
-    if (db.prepare("SELECT COUNT(*) n FROM mailboxes WHERE active=1").get().n) {
+    if (!chained && db.prepare("SELECT COUNT(*) n FROM mailboxes WHERE active=1").get().n) {
       state.lastInbox = await safe("inbox", inboxTick);
       if (budgetLeft() > 0) state.lastSent = await safe("outreach", outreachTick);
     }
@@ -51,7 +51,7 @@ export async function tick() {
   } finally {
     running = false;
     // Unlimited mode: chain the next step right away instead of waiting for the timer.
-    if (workDone && getSetting("unlimited_mode", "0") === "1" && getSetting("engine_on") === "1" && process.env.NODE_ENV !== "test") setTimeout(tick, 2000);
+    if (workDone && getSetting("unlimited_mode", "0") === "1" && getSetting("engine_on") === "1" && process.env.NODE_ENV !== "test") setTimeout(() => tick(true), 2000);
   }
 }
 function setPaused(reason) {
