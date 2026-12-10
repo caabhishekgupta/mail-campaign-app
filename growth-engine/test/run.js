@@ -238,6 +238,20 @@ r = await http("/api/demos", { method: "POST", cookie, body: { name: "" } }); as
 r = await http("/api/demos", { cookie }); const dl = JSON.parse(r.body); assert.equal(dl.length, 3); assert.ok(dl[0].url);
 r = await http("/api/demos/" + dl[0].id + "/preview", { cookie }); assert.ok(r.body.includes("Patel Kirana Store") && !r.body.includes("/remove"));
 r = await http("/api/demos"); assert.equal(r.status, 401);
+// pitch email + sender-domain links
+const pm = wd.pitchEmail({ name: "Patel Kirana Store", city: "Surat" }, "https://go.fileconsult.store/demo/x");
+assert.ok(pm.body.includes("No advance") && pm.body.includes("8,999") && pm.subject.includes("Patel Kirana"));
+const { publicBase } = await import("../src/db.js");
+assert.equal(publicBase("web@fileconsult.store"), "https://go.fileconsult.store"); assert.equal(publicBase("x@unknown.com"), "https://go.taxguruji.cloud");
+assert.ok(mailer.unsubUrl(5, "web@fileconsult.store").startsWith("https://go.fileconsult.store/u/5."));
+db.prepare("INSERT INTO mailboxes(purpose,email,from_name,smtp_host,smtp_port,imap_host,imap_port,username,pass_enc,daily_cap) VALUES('web_pitch','web@fileconsult.store','ConsultGuruji Web Studio','h',587,'h',993,'u',?,30)").run((await import("../src/db.js")).encrypt("x"));
+const sent = []; globalThis.__TEST_TRANSPORT__ = { sendMail: async (m) => { sent.push(m); return { messageId: m.messageId }; } }; const sentBefore = 0;
+r = await http("/api/demos/" + dl[0].id + "/test-email", { method: "POST", cookie, body: { to: "guptaabhishek282@gmail.com" } });
+const te = JSON.parse(r.body); assert.equal(te.from, "web@fileconsult.store"); assert.ok(te.url.startsWith("https://go.fileconsult.store/demo/"));
+const tm = sent[sent.length - 1]; assert.equal(sent.length, sentBefore + 1); assert.ok(tm.subject.startsWith("[TEST]") && tm.text.includes("go.fileconsult.store/u/") && tm.text.includes("No advance"));
+assert.equal(db.prepare("SELECT status FROM leads WHERE email='guptaabhishek282@gmail.com'").get().status, "test", "test lead never in campaigns");
+r = await http("/api/demos/" + dl[0].id + "/test-email", { method: "POST", cookie, body: { to: "bad" } }); assert.equal(r.status, 400);
+r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete globalThis.__TEST_TRANSPORT__;
 console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
 srv.close();
 console.log("✓ public domain: landing, dashboard hidden, one-click unsubscribe");

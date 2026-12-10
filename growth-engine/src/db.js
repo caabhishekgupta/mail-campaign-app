@@ -214,3 +214,12 @@ if (!db.prepare("SELECT COUNT(*) n FROM missions").get().n) {
   ins.run("Accounting software prospects", "software", "web",
     "Indian small traders, distributors, retailers, wholesalers and accountants who need simple GST billing and accounting software.", 30);
 }
+
+// Public (outreach) hosts served by this app: landing, unsubscribe, demo pages.
+export const PUBLIC_HOSTS = (process.env.PUBLIC_HOSTS || "go.taxguruji.cloud,taxguruji.cloud,www.taxguruji.cloud,go.fileconsult.store").split(",").map((h) => h.trim()).filter(Boolean);
+/** Links in an email should use the sender's own domain (go.<sender domain>) when we serve it, else the default. */
+export function publicBase(senderEmail) {
+  const d = String(senderEmail || "").split("@")[1];
+  if (d && PUBLIC_HOSTS.includes("go." + d)) return "https://go." + d;
+  return getSetting("public_base_url", "https://go.taxguruji.cloud").replace(/\/$/, "");
+}

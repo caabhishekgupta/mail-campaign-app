@@ -1,7 +1,7 @@
 // SMTP sending per mailbox, warm-up capacity, send window, unsubscribe tokens, owner alerts.
 import nodemailer from "nodemailer";
 import crypto from "node:crypto";
-import { db, decrypt, getSetting, istNow, istDay, log, SESSION_SECRET } from "./db.js";
+import { db, decrypt, getSetting, istNow, istDay, log, SESSION_SECRET, publicBase } from "./db.js";
 
 const transports = new Map();
 export function transportFor(mb) {
@@ -39,7 +39,7 @@ export function verifyUnsub(token) {
   const [id, s] = String(token).split(".");
   return id && s && sig("u" + id) === s ? Number(id) : null;
 }
-export const unsubUrl = (leadId) => `${getSetting("public_base_url", "https://go.taxguruji.cloud").replace(/\/$/, "")}/u/${unsubToken(leadId)}`;
+export const unsubUrl = (leadId, senderEmail) => `${publicBase(senderEmail)}/u/${unsubToken(leadId)}`;
 
 export function suppressLead(leadId, reason) {
   const l = db.prepare("SELECT email FROM leads WHERE id=?").get(leadId); if (!l) return;
@@ -52,7 +52,7 @@ export function suppressLead(leadId, reason) {
 export async function sendMail(mb, { to, subject, text, leadId, inReplyTo, references }) {
   const domain = mb.email.split("@")[1];
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
-  const unsub = unsubUrl(leadId);
+  const unsub = unsubUrl(leadId, mb.email);
   const footer = `\n\n--\n${mb.from_name}\n${getSetting("sender_address")}\nNot relevant? Reply "no" or unsubscribe: ${unsub}`;
   const info = await transportFor(mb).sendMail({
     from: { name: mb.from_name, address: mb.email }, to, subject, text: text + footer, messageId,

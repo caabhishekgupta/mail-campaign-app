@@ -4,13 +4,15 @@ import bcrypt from "bcryptjs";
 import multer from "multer";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { db, encrypt, decrypt, mask, getSetting, setSetting, getJSON, setJSON, SESSION_SECRET, istMonth, istDay, log } from "./db.js";
+import { db, encrypt, decrypt, mask, getSetting, setSetting, getJSON, setJSON, SESSION_SECRET, istMonth, istDay, log, PUBLIC_HOSTS } from "./db.js";
 import { budgetLeft, monthSpend, testKey } from "./ai.js";
 import { importRows } from "./agents/leadFinder.js";
 import { makeSamples, suggestCampaign } from "./agents/outreach.js";
 import { verifyUnsub, suppressLead, mailboxCapacity, notifyOwner, transportFor, sendMail } from "./mailer.js";
 import * as scheduler from "./scheduler.js";
-import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER } from "./agents/webDemo.js";
+import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER, pitchEmail } from "./agents/webDemo.js";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -25,7 +27,6 @@ app.use(cookieSession({ name: "growth", secret: SESSION_SECRET, maxAge: 7 * 864e
 app.get("/portal/auth", (req, res) => res.status(req.session?.ok ? 204 : 401).end());
 
 // ---------- public site for the outreach domain (taxguruji.cloud): landing + unsubscribe only ----------
-const PUBLIC_HOSTS = (process.env.PUBLIC_HOSTS || "go.taxguruji.cloud,taxguruji.cloud,www.taxguruji.cloud").split(",");
 const page = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:8vh auto;padding:0 20px;color:#0f172a}h1{font-size:26px}a{color:#0f766e}.btn{background:#0f766e;color:#fff;border:0;padding:12px 20px;border-radius:8px;font-size:16px;cursor:pointer}.muted{color:#64748b;font-size:14px}</style></head><body>${body}</body></html>`;
 app.use((req, res, next) => {
@@ -65,6 +66,7 @@ app.use((req, res, next) => {
       db.prepare("UPDATE demos SET views=views+1, last_view=datetime('now') WHERE id=?").run(d.id);
     return res.send(renderDemo(d));
   }
+  if (req.path === "/" && req.hostname.endsWith("fileconsult.store")) return res.send(page("ConsultGuruji Web Studio", `<h1>ConsultGuruji Web Studio</h1><p>Modern, mobile-friendly websites for small businesses — ${OFFER()}.</p><p>A service of <a href="https://consultguruji.com">ConsultGuruji Advisory</a>, Mumbai.</p><p class="muted">${getSetting("sender_address")}<br>If you received an email from us and don't want more, use the unsubscribe link in that email or reply "no".</p>`));
   if (req.path === "/" ) return res.send(page("TaxGuruji — CA Abhishek Gupta", `<h1>TaxGuruji</h1><p>Business outreach desk of <b>CA Abhishek Gupta</b> (Chartered Accountant, Mumbai, 13+ years) and <a href="https://consultguruji.com">ConsultGuruji Advisory</a> — GST, income tax, company &amp; LLP compliance, accounting, virtual CFO and business websites.</p><p>Contact: <a href="https://consultguruji.com">consultguruji.com</a></p><p class="muted">${getSetting("sender_address")}<br>If you received an email from us and don't want more, use the unsubscribe link in that email or reply "no".</p>`));
   return res.status(404).send(page("Not found", "<h1>Not found</h1>"));
 });
@@ -325,6 +327,31 @@ app.get("/api/demos/:id/preview", auth, (req, res) => {
   if (!d || !d.content) return res.status(404).send("Not available"); res.set("X-Robots-Tag", "noindex"); res.send(renderDemo(d, { preview: true }));
 });
 app.post("/api/demos/:id/delete", auth, (req, res) => { db.prepare("UPDATE demos SET status='removed', content=NULL WHERE id=?").run(+req.params.id); res.json({ ok: true }); });
+
+app.post("/api/demos/:id/test-email", auth, wrap(async (req, res) => {
+  const to = String(req.body?.to || "").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: "Valid email do" });
+  const d = db.prepare("SELECT * FROM demos WHERE id=? AND status='active'").get(+req.params.id); if (!d) return res.status(404).json({ error: "Demo nahi mila" });
+  const mb = db.prepare("SELECT * FROM mailboxes WHERE active=1 AND purpose='web_pitch' ORDER BY id DESC LIMIT 1").get();
+  if (!mb) return res.status(400).json({ error: "Website pitch mailbox nahi hai (Mailboxes tab)" });
+  // test recipient = a 'test' lead (never picked by campaigns: they need status 'verified')
+  db.prepare("INSERT OR IGNORE INTO leads(email,domain,segment,status,source) VALUES(?,?,'web_pitch','test','owner_test')").run(to, to.split("@")[1]);
+  const lead = db.prepare("SELECT id FROM leads WHERE email=?").get(to);
+  const url = demoUrl(d.token, mb.email); const m = pitchEmail(d, url);
+  const id = await sendMail(mb, { to, subject: "[TEST] " + m.subject, text: m.body, leadId: lead.id });
+  log("web-demo", `Test pitch email sent to ${to} from ${mb.email} (${d.name})`);
+  res.json({ ok: true, from: mb.email, messageId: id, url });
+}));
+// One-click self update (owner only): git pull + copy + restart, so no SSH/console needed.
+const UPDATE_LOG = path.join(process.env.DATA_DIR || path.join(__dirname, "..", "data"), "update.log");
+app.post("/api/admin/update", auth, (req, res) => {
+  const script = path.join(__dirname, "..", "deploy", "update.sh");
+  if (!fs.existsSync(script)) return res.status(400).json({ error: "update.sh missing" });
+  const out = fs.openSync(UPDATE_LOG, "w");
+  spawn("bash", [script], { detached: true, stdio: ["ignore", out, out] }).unref();
+  log("admin", "Self-update started"); res.json({ ok: true });
+});
+app.get("/api/admin/update-log", auth, (req, res) => res.type("text/plain").send(fs.existsSync(UPDATE_LOG) ? fs.readFileSync(UPDATE_LOG, "utf8").slice(-6000) : "(no log)"));
 
 app.get("/api/settings", auth, (req, res) => res.json({
   monthly_budget_usd: +getSetting("monthly_budget_usd"), tick_minutes: +getSetting("tick_minutes"),

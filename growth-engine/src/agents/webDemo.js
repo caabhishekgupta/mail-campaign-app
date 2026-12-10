@@ -3,7 +3,7 @@
 // Rules: no Google photos reused, clear "sample — not official" banner, noindex, private token link,
 // auto-expiry, one-click removal (removed businesses are never demoed again).
 import crypto from "node:crypto";
-import { db, getSetting, log } from "../db.js";
+import { db, getSetting, log, publicBase } from "../db.js";
 import { runAI, parseJSON } from "../ai.js";
 
 db.exec(`
@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS demos_bizkey ON demos(biz_key);
 
 export const DEMO_DAYS = 30;
 export const BRAND = () => getSetting("web_brand", "ConsultGuruji Web Studio");
-export const OFFER = () => getSetting("web_offer_text", "₹8,999 fixed — website with .in/.com domain + hosting for 1 year included");
+export const OFFER = () => getSetting("web_offer_text", "₹8,999 fixed — website with .in/.com domain + hosting for 1 year included. No advance: pay only after your website is live and you are happy");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -161,7 +161,7 @@ export async function createDemo(b, { leadId = null } = {}) {
   return { demo, created: true, url: demoUrl(token) };
 }
 
-export const demoUrl = (token) => `${getSetting("public_base_url", "https://go.taxguruji.cloud").replace(/\/$/, "")}/demo/${token}`;
+export const demoUrl = (token, senderEmail) => `${publicBase(senderEmail)}/demo/${token}`;
 function safeUrl(u) { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.toString() : null; } catch { return null; } }
 export function cityFromAddress(a = "") {
   const parts = String(a).split(",").map((s) => s.trim()).filter(Boolean);
@@ -252,3 +252,25 @@ export const goneDemoPage = () => `<!DOCTYPE html><html><head><meta charset="utf
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:0 20px;color:#0f172a}</style></head><body>
 <h1>This sample page is no longer available</h1><p>It was a free sample design by ${esc(BRAND())}. It has expired or was removed.</p>
 <p>Need a website? Visit <a href="https://consultguruji.com">consultguruji.com</a>.</p></body></html>`;
+
+/** Plain-text pitch email for one demo (template; personalised with business facts only — no invented claims). */
+export function pitchEmail(d, url) {
+  const where = d.city ? ` in ${d.city}` : "";
+  const subject = `Free website sample for ${d.name}`;
+  const body = `Namaste ${d.name} team,
+
+I came across ${d.name}${where} on Google Maps. Many customers check a website before they call or visit, so we made a free sample homepage for you — have a look:
+
+${url}
+
+It already has your services, address, timings and one-tap Call / WhatsApp buttons, and works well on mobile. Your own photos and logo can be added.
+
+If you like it, we will make it live on your own .in or .com domain with hosting for 1 year — ₹8,999 fixed.
+No advance: you pay only after the website is live and you are happy with it.
+
+Just reply "yes" to this email, or tap "Yes, I'm interested" on the sample page, and we will call you.
+
+Regards,
+${BRAND()}`;
+  return { subject, body };
+}
