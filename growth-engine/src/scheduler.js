@@ -6,6 +6,7 @@ import { budgetLeft, BudgetExceeded, NoKeyAvailable } from "./ai.js";
 import { runMissionStep, leadsToday } from "./agents/leadFinder.js";
 import { outreachTick } from "./agents/outreach.js";
 import { inboxTick } from "./agents/inbox.js";
+import { expireDemos } from "./agents/webDemo.js";
 
 let running = false, timer = null, workDone = false;
 export const state = { status: "stopped", lastTick: null, lastError: null, pausedReason: null, lastSent: 0, lastInbox: 0 };
@@ -23,6 +24,7 @@ export async function tick(chained = false) {
   try {
     if (getSetting("engine_on") !== "1") { state.status = "stopped"; return; }
     state.status = "running"; state.pausedReason = null;
+    await safe("demo-expiry", async () => expireDemos());
 
     if (!chained && db.prepare("SELECT COUNT(*) n FROM mailboxes WHERE active=1").get().n) {
       state.lastInbox = await safe("inbox", inboxTick);

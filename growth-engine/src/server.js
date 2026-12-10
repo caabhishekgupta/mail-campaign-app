@@ -10,6 +10,7 @@ import { importRows } from "./agents/leadFinder.js";
 import { makeSamples, suggestCampaign } from "./agents/outreach.js";
 import { verifyUnsub, suppressLead, mailboxCapacity, notifyOwner, transportFor, sendMail } from "./mailer.js";
 import * as scheduler from "./scheduler.js";
+import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER } from "./agents/webDemo.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -35,6 +36,34 @@ app.use((req, res, next) => {
     if (!leadId) return res.status(400).send(page("Invalid link", "<h1>Link not valid</h1><p>Please reply to our email with \"unsubscribe\" and we will remove you.</p>"));
     if (req.method === "POST") { suppressLead(leadId, "unsubscribed"); log("unsubscribe", `Lead ${leadId} unsubscribed via link`); return res.send(page("Unsubscribed", "<h1>You're unsubscribed</h1><p>We won't email you again. Sorry for the trouble.</p>")); }
     return res.send(page("Unsubscribe", `<h1>Unsubscribe</h1><p>Click below and we will never email you again.</p><form method="post"><button class="btn">Unsubscribe me</button></form>`));
+  }
+  if (req.path === "/robots.txt") return res.type("text/plain").send("User-agent: *\nDisallow: /demo/\nDisallow: /u/\n");
+  const dm = req.path.match(/^\/demo\/([\w-]{10,40})(\/(remove|interest))?\/?$/);
+  if (dm) {
+    res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    const d = db.prepare("SELECT * FROM demos WHERE token=?").get(dm[1]);
+    if (!d || d.status !== "active") return res.status(410).send(goneDemoPage());
+    if (dm[3] === "remove" && req.method === "POST") {
+      db.prepare("UPDATE demos SET status='removed', content=NULL WHERE id=?").run(d.id);
+      if (d.lead_id) suppressLead(d.lead_id, "do_not_contact");
+      log("web-demo", `Demo removed by visitor: ${d.name} — never demo/email again`);
+      return res.send(page("Removed", "<h1>Removed</h1><p>This sample page has been deleted and we will not contact you again. Sorry for the trouble.</p>"));
+    }
+    if (dm[3] === "interest" && req.method === "POST") {
+      const first = !d.interested_at || Date.now() - new Date(d.interested_at + "Z").getTime() > 10 * 60e3;
+      db.prepare("UPDATE demos SET interested_at=datetime('now') WHERE id=?").run(d.id);
+      if (first) {
+        if (d.lead_id) db.prepare("UPDATE leads SET status='hot', updated_at=datetime('now') WHERE id=?").run(d.lead_id);
+        const lead = d.lead_id ? db.prepare("SELECT email FROM leads WHERE id=?").get(d.lead_id) : null;
+        log("web-demo", `🔥 Interested: ${d.name} clicked "Yes, I'm interested" on demo`);
+        notifyOwner(`🔥 Website lead: ${d.name}${d.city ? " (" + d.city + ")" : ""} clicked INTERESTED on demo\nPhone: ${d.phone || "-"}\nEmail: ${lead?.email || "-"}\nDemo: ${demoUrl(d.token)}`).catch(() => {});
+      }
+      return res.send(page("Thank you", `<h1>Thank you!</h1><p>${BRAND()} will contact you shortly${d.phone ? " on your listed number" : ""}. ${OFFER()}.</p><p><a href="/demo/${d.token}">← Back to the sample</a></p>`));
+    }
+    if (dm[3] || req.method !== "GET") return res.status(405).send(page("Use the button", `<p>Please use the button on the <a href="/demo/${d.token}">sample page</a>.</p>`));
+    if (!/bot|crawl|spider|preview|fetch|curl|wget|scanner|safelinks|proofpoint|mimecast/i.test(req.get("user-agent") || ""))
+      db.prepare("UPDATE demos SET views=views+1, last_view=datetime('now') WHERE id=?").run(d.id);
+    return res.send(renderDemo(d));
   }
   if (req.path === "/" ) return res.send(page("TaxGuruji — CA Abhishek Gupta", `<h1>TaxGuruji</h1><p>Business outreach desk of <b>CA Abhishek Gupta</b> (Chartered Accountant, Mumbai, 13+ years) and <a href="https://consultguruji.com">ConsultGuruji Advisory</a> — GST, income tax, company &amp; LLP compliance, accounting, virtual CFO and business websites.</p><p>Contact: <a href="https://consultguruji.com">consultguruji.com</a></p><p class="muted">${getSetting("sender_address")}<br>If you received an email from us and don't want more, use the unsubscribe link in that email or reply "no".</p>`));
   return res.status(404).send(page("Not found", "<h1>Not found</h1>"));
@@ -282,6 +311,21 @@ app.post("/api/replies/:id/send", auth, wrap(async (req, res) => {
 app.post("/api/replies/:id/handled", auth, (req, res) => { db.prepare("UPDATE replies SET handled=1 WHERE id=?").run(+req.params.id); res.json({ ok: true }); });
 
 // ---------- settings ----------
+// ---------- web demos ----------
+app.get("/api/demos", auth, (req, res) => res.json(db.prepare(`SELECT d.id,d.token,d.name,d.category,d.theme,d.city,d.phone,d.status,d.views,d.last_view,d.interested_at,d.ai_used,d.created_at,d.expires_at,l.email
+  FROM demos d LEFT JOIN leads l ON l.id=d.lead_id ORDER BY d.id DESC LIMIT 300`).all().map((d) => ({ ...d, url: demoUrl(d.token) }))));
+app.post("/api/demos", auth, wrap(async (req, res) => {
+  const b = req.body || {}; if (!String(b.name || "").trim()) return res.status(400).json({ error: "Business name required" });
+  const r = await createDemo(b);
+  if (r.skipped === "removed") return res.status(400).json({ error: "Ye business pehle demo remove karwa chuka hai — dobara nahi banega." });
+  res.json({ url: r.url, created: r.created, ai_used: r.demo.ai_used });
+}));
+app.get("/api/demos/:id/preview", auth, (req, res) => {
+  const d = db.prepare("SELECT * FROM demos WHERE id=?").get(+req.params.id);
+  if (!d || !d.content) return res.status(404).send("Not available"); res.set("X-Robots-Tag", "noindex"); res.send(renderDemo(d, { preview: true }));
+});
+app.post("/api/demos/:id/delete", auth, (req, res) => { db.prepare("UPDATE demos SET status='removed', content=NULL WHERE id=?").run(+req.params.id); res.json({ ok: true }); });
+
 app.get("/api/settings", auth, (req, res) => res.json({
   monthly_budget_usd: +getSetting("monthly_budget_usd"), tick_minutes: +getSetting("tick_minutes"),
   parallel_workers: +getSetting("parallel_workers", "1"), unlimited_mode: getSetting("unlimited_mode", "0") === "1",

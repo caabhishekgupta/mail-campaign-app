@@ -26,6 +26,10 @@ globalThis.fetch = async (url, opts = {}) => {
     const reply = (text) => new Response(JSON.stringify({ content: [{ type: "text", text }], usage: { input_tokens: 300, output_tokens: 120 } }), { status: 200, headers: { "content-type": "application/json" } });
     if (!body.tools && /cold emails/.test(body.system)) return reply('{"subject":"gst setup for acme","body":"Hi Acme team, saw you are a new trading company in Mumbai. We handle GST registration, accounting and ROC filings for new companies. Open to a 10-minute call this week?"}');
     if (!body.tools && /marketing strategist/.test(body.system)) return reply('{"options":[{"name":"MCA new cos GST","offer":"Target newly incorporated private limited companies in Mumbai that must register for GST and file ROC returns in year one. We offer a CA-led yearly compliance package.","cta":"Reply for a 15-min call","step_gaps":"0,3,7","daily_new":15},{"name":"b","offer":"x y z offer two","cta":"c","step_gaps":"bad","daily_new":99}]}');
+    if (!body.tools && /website copy for small local/.test(body.system)) {
+      if (/BROKEN/.test(body.messages[0].content)) return reply("sorry I cannot");
+      return reply('{"headline":"Healthy smiles in Andheri <script>alert(1)</script>","subheadline":"Gentle dental care for the whole family.","about":"Smile Dental Care is a neighbourhood clinic.","services":[{"title":"Cleaning","desc":"Routine cleaning"},{"title":"Root Canal","desc":"Painless RCT"},{"title":"Braces","desc":"Aligners too"},{"title":"Implants","desc":"Fixed teeth"},{"title":"Whitening","desc":"Brighter smile"},{"title":"Kids","desc":"Child friendly"},{"title":"Extra7","desc":"cut"}],"why_us":["Clean clinic","On-time appointments","Clear pricing"],"cta":"Book Visit","seo_title":"Smile Dental Care Andheri","seo_description":"Dental clinic in Andheri West"}');
+    }
     if (!body.tools && /triage replies/.test(body.system)) return reply('{"category":"interested","summary":"Pricing maang rahe hain","suggested_reply":"Thanks! Sharing details. — Abhishek"}');
     assert.ok(body.tools?.[0]?.name === "web_search", "search tool sent");
     return new Response(JSON.stringify({
@@ -183,6 +187,58 @@ r = await hostReq("/api/overview"); assert.equal(r.status, 404, "dashboard hidde
 const lead2 = db.prepare("INSERT INTO leads(email,domain,segment,status) VALUES('bye@q.in','q.in','ca_client','contacted')").run().lastInsertRowid;
 r = await hostReq("/u/" + mailer.unsubToken(lead2), "POST"); assert.ok(r.body.includes("unsubscribed"));
 assert.ok(db.prepare("SELECT 1 FROM suppression WHERE email='bye@q.in'").get());
+// ---------- web demos ----------
+const wd = await import("../src/agents/webDemo.js");
+assert.equal(wd.themeFor("Dental clinic").key, "dental"); assert.equal(wd.themeFor("Beauty Salon").key, "salon"); assert.equal(wd.themeFor("", "Sharma Tiffin Service").key, "food");
+assert.equal(wd.themeFor("Chartered Accountant").key, "professional"); assert.equal(wd.themeFor("xyz").key, "generic");
+assert.equal(wd.cityFromAddress("Shop 4, Lokhandwala, Andheri West, Mumbai, Maharashtra 400053, India"), "Mumbai");
+assert.equal(wd.cityFromAddress("12 Ring Road, Surat, Gujarat 395002"), "Surat");
+const biz = { name: "Smile Dental Care", category: "Dental clinic", address: "Shop 4, Andheri West, Mumbai, Maharashtra 400053, India", phone: "098200 12345",
+  hours: "Mon-Sat 10am-8pm | Sun closed", maps_url: "javascript:alert(1)", rating: 4.6, rating_count: 120, place_id: "pl_1" };
+const leadW = db.prepare("INSERT INTO leads(email,domain,segment,status) VALUES('hello@smiledental.in','smiledental.in','web_pitch','verified')").run().lastInsertRowid;
+let d1 = await wd.createDemo(biz, { leadId: leadW });
+assert.ok(d1.created && d1.demo.ai_used === 1 && d1.url.startsWith("https://go.taxguruji.cloud/demo/"));
+assert.equal(d1.demo.city, "Mumbai"); assert.equal(d1.demo.maps_url, null, "javascript: url dropped");
+const c1 = JSON.parse(d1.demo.content); assert.equal(c1.services.length, 6, "max 6 services");
+let html = wd.renderDemo(d1.demo);
+assert.ok(!html.includes("<script>alert") && html.includes("&lt;script&gt;"), "AI text escaped");
+assert.ok(html.includes("noindex") && html.includes("not</b> the business") && html.includes("8,999") && html.includes("ConsultGuruji Web Studio"));
+assert.ok(html.includes("tel:+919820012345") && html.includes("wa.me/919820012345"), "phone normalised");
+assert.ok(html.includes("4.6") && html.includes("120 Google reviews"));
+// duplicate → reuse (by place_id and by name+city)
+let d2 = await wd.createDemo({ ...biz }); assert.equal(d2.created, false); assert.equal(d2.demo.id, d1.demo.id);
+let d3 = await wd.createDemo({ name: "Smile  Dental Care!", city: "mumbai" }); assert.equal(d3.demo.id, d1.demo.id, "name+city dedupe");
+// AI broken → template fallback; missing phone/address/hours → sections hidden
+let d4 = await wd.createDemo({ name: "BROKEN Hair Studio <b>", category: "Hair salon", city: "Pune" });
+assert.equal(d4.demo.ai_used, 0); assert.equal(d4.demo.theme, "salon");
+html = wd.renderDemo(d4.demo); assert.ok(!html.includes("tel:") && !html.includes("📍 Address") && !html.includes("🕒") && html.includes("BROKEN Hair Studio &lt;b&gt;"));
+assert.equal((await wd.createDemo({ name: "  " })).skipped, "no_name");
+// public routes
+const demoReq = async (p, method = "GET", ua = "Mozilla/5.0") => { const { default: h } = await import("node:http"); return new Promise((res) => { const q = h.request(base + p, { method, headers: { host: "go.taxguruji.cloud", "user-agent": ua } }, (resp) => { let d = ""; resp.on("data", (c) => (d += c)); resp.on("end", () => res({ status: resp.statusCode, body: d, headers: resp.headers })); }); q.end(); }); };
+r = await demoReq("/demo/" + d1.demo.token); assert.equal(r.status, 200); assert.equal(r.headers["x-robots-tag"], "noindex, nofollow, noarchive");
+await demoReq("/demo/" + d1.demo.token, "GET", "Googlebot/2.1"); await demoReq("/demo/" + d1.demo.token, "GET", "Microsoft SafeLinks preview");
+assert.equal(db.prepare("SELECT views FROM demos WHERE id=?").get(d1.demo.id).views, 1, "bots/link scanners not counted");
+r = await demoReq("/robots.txt"); assert.ok(r.body.includes("Disallow: /demo/"));
+r = await demoReq("/demo/notarealtoken123"); assert.equal(r.status, 410);
+r = await demoReq("/demo/" + d1.demo.token + "/interest", "POST"); assert.ok(r.body.includes("Thank you"));
+assert.equal(db.prepare("SELECT status FROM leads WHERE id=?").get(leadW).status, "hot");
+r = await demoReq("/demo/" + d1.demo.token + "/interest", "GET"); assert.equal(r.status, 405, "interest needs POST");
+r = await demoReq("/demo/" + d1.demo.token + "/remove", "POST"); assert.ok(r.body.includes("deleted"));
+assert.ok(db.prepare("SELECT 1 FROM suppression WHERE email='hello@smiledental.in'").get(), "removed → lead suppressed");
+r = await demoReq("/demo/" + d1.demo.token); assert.equal(r.status, 410);
+assert.equal((await wd.createDemo(biz)).skipped, "removed", "never re-demo a removed business");
+assert.equal((await wd.createDemo({ name: "Smile Dental Care", city: "Mumbai" })).skipped, "removed");
+// expiry wipes content
+db.prepare("UPDATE demos SET expires_at=datetime('now','-1 minute') WHERE id=?").run(d4.demo.id);
+assert.equal(wd.expireDemos(), 1); assert.equal(db.prepare("SELECT content FROM demos WHERE id=?").get(d4.demo.id).content, null);
+// dashboard API
+r = await http("/api/demos", { method: "POST", cookie, body: { name: "Patel Kirana Store", category: "Grocery store", address: "Station Road, Surat, Gujarat 395003" } });
+const dj = JSON.parse(r.body); assert.ok(dj.created && dj.url.includes("/demo/"));
+r = await http("/api/demos", { method: "POST", cookie, body: { name: "" } }); assert.equal(r.status, 400);
+r = await http("/api/demos", { cookie }); const dl = JSON.parse(r.body); assert.equal(dl.length, 3); assert.ok(dl[0].url);
+r = await http("/api/demos/" + dl[0].id + "/preview", { cookie }); assert.ok(r.body.includes("Patel Kirana Store") && !r.body.includes("/remove"));
+r = await http("/api/demos"); assert.equal(r.status, 401);
+console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
 srv.close();
 console.log("✓ public domain: landing, dashboard hidden, one-click unsubscribe");
 console.log("✓ API: auth, overview, masked keys, CSV, missions");

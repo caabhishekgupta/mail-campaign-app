@@ -55,6 +55,7 @@ async function load(){try{
  if(S.tab==="settings")S.settings=await api("/settings");
  if(S.tab==="mailboxes")S.boxes=await api("/mailboxes");
  if(S.tab==="campaigns"){S.camps=await api("/campaigns");S.boxes=await api("/mailboxes")}
+ if(S.tab==="demos")S.demos=await api("/demos");
  if(S.tab==="inbox")S.replies=await api("/replies"+(S.rcat?"?category="+S.rcat:""));
  render()}catch(e){toast(e.message,"err")}}
 async function loadLeads(){const q=new URLSearchParams(Object.entries(S.lf).filter(([,v])=>v));S.leads=await api("/leads?limit=200&"+q)}
@@ -62,12 +63,23 @@ async function loadLeads(){const q=new URLSearchParams(Object.entries(S.lf).filt
 function render(){const a=$("#app");if(!S.status)return a.innerHTML="";
  if(!S.status.setup||!S.status.loggedIn){const setup=!S.status.setup;a.innerHTML=`<div class=center><div class="card login"><div class=logo style="color:var(--ink)">⚡ Growth <span style="color:var(--brand)">Engine</span></div><p class=muted>${setup?"First time — create admin password (8+ characters)":"Login"}</p><label>Password</label><input type=password id=pw autofocus onkeydown="if(event.key==='Enter')doAuth(${setup})"><div style="margin-top:12px"><button class=btn style="width:100%;justify-content:center" onclick="doAuth(${setup})">${setup?"Create & login":"Login"}</button></div></div></div>`;return}
  a.innerHTML=`<header><div class=wrap><div class=top><div class=logo>⚡ Growth <span>Engine</span></div><div class=r><a class="btn ghost sm" style="color:#fff;border-color:#334155" href="https://mail.consultguruji.com" target=_blank rel=noopener>📧 Brevo Campaigns</a><a class="btn ghost sm" style="color:#fff;border-color:#334155" href="https://lists.consultguruji.com/admin" target=_blank rel=noopener>📰 Newsletter</a><button class="btn ghost sm" style="color:#fff;border-color:#334155" onclick="logout()">Logout</button></div></div>
- <nav>${[["overview","Overview"],["inbox","🔥 Inbox / Hot leads"],["campaigns","Campaigns"],["missions","Lead missions"],["leads","Leads"],["mailboxes","Mailboxes"],["keys","AI Keys"],["import","Import"],["settings","Settings"]].map(([k,v])=>`<button class="${S.tab===k?"on":""}" onclick="setTab('${k}')">${v}</button>`).join("")}</nav></div></header>
+ <nav>${[["overview","Overview"],["inbox","🔥 Inbox / Hot leads"],["demos","🌐 Web Demos"],["campaigns","Campaigns"],["missions","Lead missions"],["leads","Leads"],["mailboxes","Mailboxes"],["keys","AI Keys"],["import","Import"],["settings","Settings"]].map(([k,v])=>`<button class="${S.tab===k?"on":""}" onclick="setTab('${k}')">${v}</button>`).join("")}</nav></div></header>
  <main><div class=wrap>${V[S.tab]()}</div></main>`}
+async function mkDemo(){const g=i=>$("#"+i).value.trim();const b=$("#mkb");b.disabled=true;b.textContent="Ban raha hai… (10-30 sec)";
+ try{const r=await api("/demos",{method:"POST",body:{name:g("dn"),category:g("dc"),address:g("da"),phone:g("dp"),hours:g("dh"),maps_url:g("dm"),rating:g("dr"),rating_count:g("drc")}});toast(r.created?"Demo ready":"Ye business ka demo pehle se hai");window.open(r.url,"_blank");load()}catch(e){toast(e.message,"err")}finally{b.disabled=false;b.textContent="✨ Demo banao"}}
+async function delDemo(id){if(!confirm("Demo delete karein?"))return;await api("/demos/"+id+"/delete",{method:"POST"});load()}
 async function doAuth(setup){try{await api(setup?"/setup":"/login",{method:"POST",body:{password:$("#pw").value}});if(goNext())return;await boot()}catch(e){toast(e.message,"err")}}
 async function logout(){await api("/logout",{method:"POST"});S.status.loggedIn=false;render()}
 
 const V={
+demos(){const D=S.demos||[];const f=(id,l,ph="")=>`<div><label>${l}</label><input id=${id} placeholder="${ph}"></div>`;
+ return`<div class=card><h3 style="margin-top:0">🌐 Free demo website banao (ConsultGuruji Web Studio · ₹8,999)</h3>
+ <p class=muted>Google Business Profile ki details daalo → AI 1-page sample website banayega (private link, "not official" banner, Google me index nahi, ${30} din baad auto-delete). Google ki photos use nahi hoti.</p>
+ <div class="grid g2">${f("dn","Business name *","Smile Dental Clinic")}${f("dc","Category","Dental clinic")}${f("da","Address","Shop 4, Andheri West, Mumbai 400053")}${f("dp","Phone","98xxxxxxxx")}${f("dh","Timings (| se alag)","Mon-Sat 10am-8pm | Sun closed")}${f("dm","Google Maps link","https://maps.google.com/...")}${f("dr","Rating","4.6")}${f("drc","Reviews count","120")}</div>
+ <button class=btn style="margin-top:12px" onclick="mkDemo()" id=mkb>✨ Demo banao</button></div>
+ <div class=card><h3 style="margin-top:0">Demos (${D.length})</h3><table><tr><th>Business</th><th>Type</th><th>Lead email</th><th>Views</th><th>Interested</th><th>Status</th><th>Expires</th><th></th></tr>
+ ${D.map(d=>`<tr><td><b>${esc(d.name)}</b><div class=muted>${esc(d.city||"")} ${esc(d.phone||"")}</div></td><td>${esc(d.theme)}${d.ai_used?"":" <span class=muted>(template)</span>"}</td><td class=mono>${esc(d.email||"-")}</td><td>${d.views}</td><td>${d.interested_at?"🔥 "+when(d.interested_at):"-"}</td><td><span class=badge>${d.status}</span></td><td>${when(d.expires_at)}</td>
+ <td>${d.status==="active"?`<a class="btn sm" href="${esc(d.url)}" target=_blank rel=noopener>Open</a> <button class="btn ghost sm" onclick="navigator.clipboard.writeText('${esc(d.url)}');toast('Link copied')">Copy</button> <button class="btn ghost sm" onclick="delDemo(${d.id})">Delete</button>`:""}</td></tr>`).join("")||'<tr><td colspan=8 class=muted>Abhi koi demo nahi.</td></tr>'}</table></div>`},
 overview(){const o=S.ov;if(!o)return`<div class=card>Loading…</div>`;const pct=Math.min(100,o.spend/o.budget*100||0);const st=o.engineOn?o.scheduler.status:"stopped";
  return`<div class="grid g4">
  <div class="card kpi"><small>Engine</small><b class=row><button class="switch ${o.engineOn?"on":""}" onclick="engine(${!o.engineOn})"></button> <span class="badge b-${st}">${st}</span></b><div class=muted>${esc(o.scheduler.pausedReason||(o.scheduler.lastTick?"Last run "+new Date(o.scheduler.lastTick).toLocaleTimeString("en-IN"):"24×7 — runs every few minutes"))}</div></div>
