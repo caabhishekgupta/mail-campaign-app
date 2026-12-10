@@ -53,7 +53,9 @@ export async function sendMail(mb, { to, subject, text, leadId, inReplyTo, refer
   const domain = mb.email.split("@")[1];
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
   const unsub = unsubUrl(leadId, mb.email);
-  const footer = `\n\n--\n${mb.from_name}\n${getSetting("sender_address")}\nNot relevant? Reply "no" or unsubscribe: ${unsub}`;
+  const footer = mb.purpose === "web_pitch"
+    ? `\n\n--\n${getSetting("web_sender_address", "FileConsult Web Studio, Mumbai, Maharashtra, India")}\nNot interested? Reply "no" or stop here: ${unsub}`
+    : `\n\n--\n${mb.from_name}\n${getSetting("sender_address")}\nNot relevant? Reply "no" or unsubscribe: ${unsub}`;
   const info = await transportFor(mb).sendMail({
     from: { name: mb.from_name, address: mb.email }, to, subject, text: text + footer, messageId,
     inReplyTo, references,

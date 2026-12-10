@@ -22,7 +22,7 @@ BOX="web@$DOMAIN"
 if docker exec mailserver setup email list 2>/dev/null | grep -q " $BOX "; then docker exec mailserver setup email update "$BOX" "$PW" >/dev/null
 else docker exec mailserver setup email add "$BOX" "$PW" >/dev/null; fi
 curl -fsS -X POST http://127.0.0.1:3200/internal/mailboxes -H "content-type: application/json" -H "x-internal-token: $TOKEN" \
-  -d "{\"email\":\"$BOX\",\"from_name\":\"ConsultGuruji Web Studio\",\"purpose\":\"web_pitch\",\"password\":\"$PW\",\"host\":\"$MAILHOST\",\"daily_cap\":30}" >/dev/null && echo "mailbox ready: $BOX"
+  -d "{\"email\":\"$BOX\",\"from_name\":\"FileConsult Web Studio\",\"purpose\":\"web_pitch\",\"password\":\"$PW\",\"host\":\"$MAILHOST\",\"daily_cap\":30}" >/dev/null && echo "mailbox ready: $BOX"
 unset PW
 for a in postmaster abuse dmarc unsubscribe; do docker exec mailserver setup alias add "$a@$DOMAIN" "$BOX" >/dev/null 2>&1 || true; done
 # web pitch now only from this domain

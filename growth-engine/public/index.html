@@ -75,7 +75,7 @@ async function logout(){await api("/logout",{method:"POST"});S.status.loggedIn=f
 
 const V={
 demos(){const D=S.demos||[];const f=(id,l,ph="")=>`<div><label>${l}</label><input id=${id} placeholder="${ph}"></div>`;
- return`<div class=card><h3 style="margin-top:0">🌐 Free demo website banao (ConsultGuruji Web Studio · ₹8,999)</h3>
+ return`<div class=card><h3 style="margin-top:0">🌐 Free demo website banao (FileConsult Web Studio · ₹4,999)</h3>
  <p class=muted>Google Business Profile ki details daalo → AI 1-page sample website banayega (private link, "not official" banner, Google me index nahi, ${30} din baad auto-delete). Google ki photos use nahi hoti.</p>
  <div class="grid g2">${f("dn","Business name *","Smile Dental Clinic")}${f("dc","Category","Dental clinic")}${f("da","Address","Shop 4, Andheri West, Mumbai 400053")}${f("dp","Phone","98xxxxxxxx")}${f("dh","Timings (| se alag)","Mon-Sat 10am-8pm | Sun closed")}${f("dm","Google Maps link","https://maps.google.com/...")}${f("dr","Rating","4.6")}${f("drc","Reviews count","120")}</div>
  <button class=btn style="margin-top:12px" onclick="mkDemo()" id=mkb>✨ Demo banao</button></div>

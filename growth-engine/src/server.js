@@ -10,7 +10,7 @@ import { importRows } from "./agents/leadFinder.js";
 import { makeSamples, suggestCampaign } from "./agents/outreach.js";
 import { verifyUnsub, suppressLead, mailboxCapacity, notifyOwner, transportFor, sendMail } from "./mailer.js";
 import * as scheduler from "./scheduler.js";
-import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER, pitchEmail } from "./agents/webDemo.js";
+import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER, PHONES, pitchEmail } from "./agents/webDemo.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 
@@ -59,14 +59,14 @@ app.use((req, res, next) => {
         log("web-demo", `🔥 Interested: ${d.name} clicked "Yes, I'm interested" on demo`);
         notifyOwner(`🔥 Website lead: ${d.name}${d.city ? " (" + d.city + ")" : ""} clicked INTERESTED on demo\nPhone: ${d.phone || "-"}\nEmail: ${lead?.email || "-"}\nDemo: ${demoUrl(d.token)}`).catch(() => {});
       }
-      return res.send(page("Thank you", `<h1>Thank you!</h1><p>${BRAND()} will contact you shortly${d.phone ? " on your listed number" : ""}. ${OFFER()}.</p><p><a href="/demo/${d.token}">← Back to the sample</a></p>`));
+      return res.send(page("Thank you", `<h1>Thank you!</h1><p>${BRAND()} will contact you shortly${d.phone ? " on your listed number" : ""}. ${OFFER()}.</p><p>Call / WhatsApp: <b>${PHONES()}</b></p><p><a href="/demo/${d.token}">← Back to the sample</a></p>`));
     }
     if (dm[3] || req.method !== "GET") return res.status(405).send(page("Use the button", `<p>Please use the button on the <a href="/demo/${d.token}">sample page</a>.</p>`));
     if (!/bot|crawl|spider|preview|fetch|curl|wget|scanner|safelinks|proofpoint|mimecast/i.test(req.get("user-agent") || ""))
       db.prepare("UPDATE demos SET views=views+1, last_view=datetime('now') WHERE id=?").run(d.id);
     return res.send(renderDemo(d));
   }
-  if (req.path === "/" && req.hostname.endsWith("fileconsult.store")) return res.send(page("ConsultGuruji Web Studio", `<h1>ConsultGuruji Web Studio</h1><p>Modern, mobile-friendly websites for small businesses — ${OFFER()}.</p><p>A service of <a href="https://consultguruji.com">ConsultGuruji Advisory</a>, Mumbai.</p><p class="muted">${getSetting("sender_address")}<br>If you received an email from us and don't want more, use the unsubscribe link in that email or reply "no".</p>`));
+  if (req.path === "/" && req.hostname.endsWith("fileconsult.store")) return res.send(page(BRAND(), `<h1>${BRAND()}</h1><p>Modern, mobile-friendly websites for small businesses — ${OFFER()}.</p><p>Call / WhatsApp: <b>${PHONES()}</b> · <a href="https://fileconsult.store">fileconsult.store</a></p><p class="muted">If you received an email from us and don't want more, use the link in that email or reply "no".</p>`));
   if (req.path === "/" ) return res.send(page("TaxGuruji — CA Abhishek Gupta", `<h1>TaxGuruji</h1><p>Business outreach desk of <b>CA Abhishek Gupta</b> (Chartered Accountant, Mumbai, 13+ years) and <a href="https://consultguruji.com">ConsultGuruji Advisory</a> — GST, income tax, company &amp; LLP compliance, accounting, virtual CFO and business websites.</p><p>Contact: <a href="https://consultguruji.com">consultguruji.com</a></p><p class="muted">${getSetting("sender_address")}<br>If you received an email from us and don't want more, use the unsubscribe link in that email or reply "no".</p>`));
   return res.status(404).send(page("Not found", "<h1>Not found</h1>"));
 });
@@ -338,7 +338,7 @@ app.post("/api/demos/:id/test-email", auth, wrap(async (req, res) => {
   db.prepare("INSERT OR IGNORE INTO leads(email,domain,segment,status,source) VALUES(?,?,'web_pitch','test','owner_test')").run(to, to.split("@")[1]);
   const lead = db.prepare("SELECT id FROM leads WHERE email=?").get(to);
   const url = demoUrl(d.token, mb.email); const m = pitchEmail(d, url);
-  const id = await sendMail(mb, { to, subject: "[TEST] " + m.subject, text: m.body, leadId: lead.id });
+  const id = await sendMail(mb, { to, subject: m.subject, text: m.body, leadId: lead.id });
   log("web-demo", `Test pitch email sent to ${to} from ${mb.email} (${d.name})`);
   res.json({ ok: true, from: mb.email, messageId: id, url });
 }));

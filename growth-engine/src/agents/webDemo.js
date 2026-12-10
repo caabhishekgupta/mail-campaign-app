@@ -1,9 +1,9 @@
 // Web Demo agent: builds a free sample homepage for a business (from its public Google Business Profile details)
-// so ConsultGuruji Web Studio can pitch "we can make a website like this — ₹8,999 fixed".
+// so FileConsult Web Studio (fileconsult.store) can pitch "we can make a website like this — ₹4,999 fixed".
 // Rules: no Google photos reused, clear "sample — not official" banner, noindex, private token link,
 // auto-expiry, one-click removal (removed businesses are never demoed again).
 import crypto from "node:crypto";
-import { db, getSetting, log, publicBase } from "../db.js";
+import { db, getSetting, setSetting, log, publicBase } from "../db.js";
 import { runAI, parseJSON } from "../ai.js";
 
 db.exec(`
@@ -27,8 +27,17 @@ CREATE INDEX IF NOT EXISTS demos_bizkey ON demos(biz_key);
 `);
 
 export const DEMO_DAYS = 30;
-export const BRAND = () => getSetting("web_brand", "ConsultGuruji Web Studio");
-export const OFFER = () => getSetting("web_offer_text", "₹8,999 fixed — website with .in/.com domain + hosting for 1 year included. No advance: pay only after your website is live and you are happy");
+export const BRAND = () => getSetting("web_brand", "FileConsult Web Studio");
+export const PRICE = () => getSetting("web_price", "4,999");
+export const PHONES = () => getSetting("web_phones", "8839635379, 9324776120");
+// one-time migration: website services are sold only under the fileconsult.store brand
+if (getSetting("web_brand_v") !== "2") {
+  setSetting("web_brand", "FileConsult Web Studio"); setSetting("web_price", "4,999"); setSetting("web_phones", "8839635379, 9324776120");
+  db.prepare("DELETE FROM settings WHERE key='web_offer_text'").run();
+  db.prepare("UPDATE mailboxes SET from_name='FileConsult Web Studio' WHERE purpose='web_pitch'").run();
+  setSetting("web_brand_v", "2");
+}
+export const OFFER = () => getSetting("web_offer_text", `₹${PRICE()} fixed — website with .in/.com domain + hosting for 1 year included. No advance: pay only after your website is live and you are happy`);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -87,7 +96,7 @@ export function fallbackContent(b, t = themeFor(b.category, b.name)) {
     headline: `${clip(b.name, 60)}`,
     subheadline: `${t.label === "Business" ? "Trusted local business" : `Trusted ${t.label.toLowerCase()}`}${city ? ` in ${city}` : ""} — visit us, call us or message on WhatsApp.`,
     about: `${clip(b.name, 80)} serves customers${city ? ` in and around ${city}` : ""} with care and honest service. Drop by, give us a call, or send a WhatsApp message and we will be happy to help.`,
-    services: t.services.map((s) => ({ title: s, desc: "Ask us for details and timings." })),
+    services: t.services.map((s, i) => ({ title: s, desc: ["Done with care by an experienced team.", "Clear pricing with no surprises.", "Book a slot on call or WhatsApp.", "Quality you can trust.", "Quick and comfortable service.", "Ask us for today's availability."][i % 6] })),
     why_us: ["Friendly, experienced team", "Convenient location", "Quick response on call & WhatsApp"],
     cta: t.key === "food" ? "Order / Reserve Now" : t.key === "retail" ? "Enquire on WhatsApp" : "Book an Appointment",
     seo_title: `${clip(b.name, 50)}${city ? ` | ${city}` : ""}`,
@@ -198,6 +207,10 @@ a{color:inherit}.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 .sample button{background:none;border:1px solid #b45309;color:#78350f;border-radius:6px;padding:3px 10px;font-size:12.5px;cursor:pointer}
 nav{display:flex;align-items:center;justify-content:space-between;padding:16px 0}.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px}
 .mark{width:40px;height:40px;border-radius:10px;background:var(--c);color:#fff;display:grid;place-items:center;font-size:15px;letter-spacing:.5px}
+.gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.ph{aspect-ratio:4/3;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;font-weight:600;background:linear-gradient(135deg,var(--c),var(--a))}
+.ph1,.ph4{background:linear-gradient(200deg,color-mix(in srgb,var(--c) 70%,#000),var(--c))}.ph2,.ph5{background:linear-gradient(320deg,var(--a),color-mix(in srgb,var(--c) 60%,#fff));color:#0f172a}.ph div{opacity:.85}
+.note{color:#64748b;font-size:13.5px;margin-top:12px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px;align-items:start}
+.form{display:grid;gap:10px}.form input,.form textarea{font:inherit;padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff}iframe{width:100%;height:340px;border:0;border-radius:14px;background:#e2e8f0}
 nav .links a{margin-left:18px;text-decoration:none;color:#334155;font-size:15px}@media(max-width:640px){nav .links{display:none}}
 .hero{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 55%,#000));color:#fff;position:relative;overflow:hidden}
 .hero .wrap{padding:72px 20px 80px;position:relative;z-index:1}.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:0 0 14px;max-width:760px}
@@ -222,7 +235,7 @@ dialog{border:0;border-radius:14px;padding:26px;max-width:420px}dialog::backdrop
 <div class="sample"><div class="wrap"><span>🛈 <b>Free sample design</b> made by ${brand} for <b>${esc(d.name)}</b> — this is <b>not</b> the business's official website.</span>
 ${preview ? "" : `<form method="post" action="/demo/${esc(d.token)}/remove" onsubmit="return confirm('Remove this sample page permanently?')"><button>Remove this page</button></form>`}</div></div>
 <div class="wrap"><nav><div class="logo"><div class="mark">${initials}</div>${esc(d.name)}</div>
-<div class="links"><a href="#services">Services</a><a href="#about">About</a><a href="#contact">Contact</a></div></nav></div>
+<div class="links"><a href="#services">Services</a><a href="#about">About</a><a href="#gallery">Gallery</a><a href="#contact">Contact</a></div></nav></div>
 <header class="hero"><div class="deco">${svg(t.icon, 420)}</div><div class="wrap">
 ${d.rating ? `<div class="rating">★ ${Number(d.rating).toFixed(1)}${d.rating_count ? ` · ${Number(d.rating_count)} Google reviews` : " on Google"}</div>` : ""}
 <h1>${esc(c.headline || d.name)}</h1><p>${esc(c.subheadline || "")}</p>
@@ -234,15 +247,22 @@ ${(c.services || []).map((s) => `<div class="card"><div class="ic">${svg(t.icon,
 </div></div></section>
 <section id="about" class="alt"><div class="wrap"><h2>About Us</h2><p style="max-width:760px;font-size:17px">${esc(c.about || "")}</p>
 <div class="why" style="margin-top:26px">${(c.why_us || []).map((w) => `<div>✓ ${esc(w)}</div>`).join("")}</div></div></section>
+<section id="gallery"><div class="wrap"><h2>Gallery</h2><p class="sub">A look at ${esc(d.name)}</p><div class="gal">
+${[0,1,2,3,4,5].map((i) => `<div class="ph ph${i}"><div>${svg(t.icon, 54)}</div><span>${esc(["Our place","Our work","Our team","Happy customers","Inside view","More photos"][i])}</span></div>`).join("")}
+</div><p class="note">Your real photos go here — send them on WhatsApp and we add them.</p></div></section>
+<section id="enquiry" class="alt"><div class="wrap"><div class="two"><div><h2>Send an Enquiry</h2><p class="sub">We usually reply the same day</p>
+<div class="form"><input placeholder="Your name" disabled><input placeholder="Mobile number" disabled><textarea placeholder="How can we help you?" rows="3" disabled></textarea><span class="btn" style="margin:0">Send Enquiry</span>
+<p class="note">Enquiries come straight to your WhatsApp / email on the live website.</p></div></div>
+<div>${(d.address || d.city) ? `<iframe title="Map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${encodeURIComponent(d.name + (d.address ? ", " + d.address : d.city ? ", " + d.city : ""))}&output=embed"></iframe>` : ""}</div></div></div></section>
 <section id="contact"><div class="wrap"><h2>Visit or Contact</h2><p class="sub">We'd love to hear from you</p><div class="info">
 ${d.address ? `<div class="card"><h3>📍 Address</h3><p>${esc(d.address)}</p>${d.maps_url ? `<p style="margin-top:8px"><a href="${esc(d.maps_url)}" target="_blank" rel="noopener" style="color:var(--c);font-weight:600">Get directions →</a></p>` : ""}</div>` : ""}
 ${hours.length ? `<div class="card"><h3>🕒 Timings</h3><p>${hours.slice(0, 7).map(esc).join("<br>")}</p></div>` : ""}
 ${tel ? `<div class="card"><h3>📞 Call / WhatsApp</h3><p><a href="tel:+${tel}">${esc(d.phone)}</a></p>${wa ? `<p style="margin-top:8px"><a href="${esc(wa)}" target="_blank" rel="noopener" style="color:#16a34a;font-weight:600">Chat on WhatsApp →</a></p>` : ""}</div>` : ""}
 </div></div></section>
 <section class="alt" id="get"><div class="wrap"><div class="offer"><div><h3>Like this website for ${esc(d.name)}?</h3>
-<p>${esc(OFFER())}. Made live in a few days by ${brand}. Your own photos, logo &amp; content can be added.</p></div>
+<p>${esc(OFFER())}. Made live in a few days by ${brand}. Your own photos, logo &amp; content can be added.<br>Call / WhatsApp: <b>${esc(PHONES())}</b></p></div>
 ${preview ? `<span class="btn">Yes, I'm interested</span>` : `<form method="post" action="/demo/${esc(d.token)}/interest"><button class="btn">Yes, I'm interested</button></form>`}</div></div></section>
-<footer><div class="wrap">© ${new Date().getFullYear()} ${esc(d.name)} · Sample design by ${brand} (<a href="https://consultguruji.com" target="_blank" rel="noopener">consultguruji.com</a>).
+<footer><div class="wrap">© ${new Date().getFullYear()} ${esc(d.name)} · Sample design by ${brand} (<a href="https://fileconsult.store" target="_blank" rel="noopener">fileconsult.store</a>, ${esc(PHONES())}).
 Business details shown are from its public Google Business Profile. This sample page is private, not indexed by search engines, and is deleted automatically after ${DEMO_DAYS} days.</div></footer>
 ${wa ? `<a class="float" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18a8 8 0 01-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1112 20zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.5 6.5 0 01-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.8 11.9 11.9 0 004.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 001.8-1.3 2.3 2.3 0 00.2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></a>` : ""}
 </body></html>`;
@@ -251,26 +271,26 @@ ${wa ? `<a class="float" href="${esc(wa)}" target="_blank" rel="noopener" aria-l
 export const goneDemoPage = () => `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample removed</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:0 20px;color:#0f172a}</style></head><body>
 <h1>This sample page is no longer available</h1><p>It was a free sample design by ${esc(BRAND())}. It has expired or was removed.</p>
-<p>Need a website? Visit <a href="https://consultguruji.com">consultguruji.com</a>.</p></body></html>`;
+<p>Need a website? Call / WhatsApp ${esc(PHONES())} or visit <a href="https://fileconsult.store">fileconsult.store</a>.</p></body></html>`;
 
-/** Plain-text pitch email for one demo (template; personalised with business facts only — no invented claims). */
+/** Plain-text pitch email for one demo. Kept short, personal and low on sales words so it reads like a 1:1 mail (inbox, not spam). */
 export function pitchEmail(d, url) {
   const where = d.city ? ` in ${d.city}` : "";
-  const subject = `Free website sample for ${d.name}`;
-  const body = `Namaste ${d.name} team,
+  const subject = `${d.name} - website design`;
+  const body = `Hello,
 
-I came across ${d.name}${where} on Google Maps. Many customers check a website before they call or visit, so we made a free sample homepage for you — have a look:
+I found ${d.name}${where} on Google Maps and noticed you could use a better website, so I designed a sample homepage for you. You can see it here:
 
 ${url}
 
-It already has your services, address, timings and one-tap Call / WhatsApp buttons, and works well on mobile. Your own photos and logo can be added.
+It has your services, address, timings, a map and Call / WhatsApp buttons, and it works well on mobile. Your own photos and logo can be added.
 
-If you like it, we will make it live on your own .in or .com domain with hosting for 1 year — ₹8,999 fixed.
-No advance: you pay only after the website is live and you are happy with it.
+If you like it, we can make it live on your own .in or .com domain with 1 year hosting for Rs ${PRICE()} fixed. You pay nothing in advance, only after the website is live and you are happy with it.
 
-Just reply "yes" to this email, or tap "Yes, I'm interested" on the sample page, and we will call you.
+Reply to this email or call / WhatsApp me on ${PHONES()}.
 
-Regards,
-${BRAND()}`;
+Thanks,
+${BRAND()}
+fileconsult.store`;
   return { subject, body };
 }

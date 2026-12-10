@@ -202,7 +202,7 @@ assert.equal(d1.demo.city, "Mumbai"); assert.equal(d1.demo.maps_url, null, "java
 const c1 = JSON.parse(d1.demo.content); assert.equal(c1.services.length, 6, "max 6 services");
 let html = wd.renderDemo(d1.demo);
 assert.ok(!html.includes("<script>alert") && html.includes("&lt;script&gt;"), "AI text escaped");
-assert.ok(html.includes("noindex") && html.includes("not</b> the business") && html.includes("8,999") && html.includes("ConsultGuruji Web Studio"));
+assert.ok(html.includes("noindex") && html.includes("not</b> the business") && html.includes("4,999") && !/consultguruji/i.test(html) && html.includes("8839635379") && html.includes("FileConsult Web Studio"));
 assert.ok(html.includes("tel:+919820012345") && html.includes("wa.me/919820012345"), "phone normalised");
 assert.ok(html.includes("4.6") && html.includes("120 Google reviews"));
 // duplicate → reuse (by place_id and by name+city)
@@ -240,15 +240,15 @@ r = await http("/api/demos/" + dl[0].id + "/preview", { cookie }); assert.ok(r.b
 r = await http("/api/demos"); assert.equal(r.status, 401);
 // pitch email + sender-domain links
 const pm = wd.pitchEmail({ name: "Patel Kirana Store", city: "Surat" }, "https://go.fileconsult.store/demo/x");
-assert.ok(pm.body.includes("No advance") && pm.body.includes("8,999") && pm.subject.includes("Patel Kirana"));
+assert.ok(pm.body.includes("nothing in advance") && pm.body.includes("4,999") && pm.body.includes("9324776120") && !/consultguruji|free/i.test(pm.subject + pm.body) && pm.subject.includes("Patel Kirana"));
 const { publicBase } = await import("../src/db.js");
 assert.equal(publicBase("web@fileconsult.store"), "https://go.fileconsult.store"); assert.equal(publicBase("x@unknown.com"), "https://go.taxguruji.cloud");
 assert.ok(mailer.unsubUrl(5, "web@fileconsult.store").startsWith("https://go.fileconsult.store/u/5."));
-db.prepare("INSERT INTO mailboxes(purpose,email,from_name,smtp_host,smtp_port,imap_host,imap_port,username,pass_enc,daily_cap) VALUES('web_pitch','web@fileconsult.store','ConsultGuruji Web Studio','h',587,'h',993,'u',?,30)").run((await import("../src/db.js")).encrypt("x"));
+db.prepare("INSERT INTO mailboxes(purpose,email,from_name,smtp_host,smtp_port,imap_host,imap_port,username,pass_enc,daily_cap) VALUES('web_pitch','web@fileconsult.store','FileConsult Web Studio','h',587,'h',993,'u',?,30)").run((await import("../src/db.js")).encrypt("x"));
 const sent = []; globalThis.__TEST_TRANSPORT__ = { sendMail: async (m) => { sent.push(m); return { messageId: m.messageId }; } }; const sentBefore = 0;
 r = await http("/api/demos/" + dl[0].id + "/test-email", { method: "POST", cookie, body: { to: "guptaabhishek282@gmail.com" } });
 const te = JSON.parse(r.body); assert.equal(te.from, "web@fileconsult.store"); assert.ok(te.url.startsWith("https://go.fileconsult.store/demo/"));
-const tm = sent[sent.length - 1]; assert.equal(sent.length, sentBefore + 1); assert.ok(tm.subject.startsWith("[TEST]") && tm.text.includes("go.fileconsult.store/u/") && tm.text.includes("No advance"));
+const tm = sent[sent.length - 1]; assert.equal(sent.length, sentBefore + 1); assert.ok(!/consultguruji/i.test(tm.text) && tm.text.includes("go.fileconsult.store/u/") && tm.text.includes("nothing in advance"));
 assert.equal(db.prepare("SELECT status FROM leads WHERE email='guptaabhishek282@gmail.com'").get().status, "test", "test lead never in campaigns");
 r = await http("/api/demos/" + dl[0].id + "/test-email", { method: "POST", cookie, body: { to: "bad" } }); assert.equal(r.status, 400);
 r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete globalThis.__TEST_TRANSPORT__;
