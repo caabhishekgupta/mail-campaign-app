@@ -1,7 +1,8 @@
 // Outreach agent: enrol leads into APPROVED campaigns, write personalised emails with AI,
 // send within warm-up caps and the IST send window, follow up in-thread, stop on bad signals.
 import { db, getSetting, istDay, log } from "../db.js";
-import { runAI, parseJSON } from "../ai.js";
+import { runAI, parseJSON, budgetLeft } from "../ai.js";
+import { createDemo, demoUrl, pitchEmail, BRAND, PRICE, PHONES } from "./webDemo.js";
 import { sendMail, mailboxCapacity, inSendWindow, notifyOwner } from "../mailer.js";
 
 const PER_TICK_PER_MAILBOX = 2;      // spread sends across the day
@@ -83,12 +84,25 @@ Return ONLY JSON: {"options":[{"name":"","offer":"","cta":"","step_gaps":"","dai
   return opts;
 }
 
+/** Website pitch = template mode (no AI needed): demo site per lead + fixed pitch / follow-ups. */
+export async function webPitchMail(lead, step, mb) {
+  const r = await createDemo({ name: lead.company, category: lead.category, city: lead.city, phone: lead.phone }, { leadId: lead.id });
+  if (r.skipped) throw Object.assign(new Error("web pitch skip: " + r.skipped), { skipLead: true });
+  const url = demoUrl(r.demo.token, mb?.email);
+  if (step === 0) return pitchEmail(r.demo, url);
+  const body = step === 1
+    ? `Hello,\n\nJust checking if you got a chance to look at the sample website I made for ${r.demo.name}:\n\n${url}\n\nIf you want any change in colours, text or sections, tell me and I will update it. It is Rs ${PRICE()} fixed with domain and 1 year hosting, and you pay only after it is live.\n\nCall / WhatsApp: ${PHONES()}\n\nThanks,\n${BRAND()}`
+    : `Hello,\n\nThis is my last note about the sample website for ${r.demo.name}. The sample link stays open for a few more days:\n\n${url}\n\nIf it is useful, reply here or call / WhatsApp ${PHONES()}. If not, no problem and I will not write again.\n\nThanks,\n${BRAND()}`;
+  return { subject: `${r.demo.name} - website design`, body };
+}
+
 /** AI sample emails for owner approval (3 real leads from the segment). */
 export async function makeSamples(campaignId) {
   const c = db.prepare("SELECT * FROM campaigns WHERE id=?").get(campaignId);
   const leads = eligibleLeads(c, 3);
   const out = [];
-  for (const l of leads) { const e = await writeEmail(c, l, 0); out.push({ to: l.email, company: l.company, ...e }); }
+  const smb = db.prepare("SELECT * FROM mailboxes WHERE active=1 AND purpose=?").get(c.segment);
+  for (const l of leads) { const e = c.segment === "web_pitch" ? await webPitchMail(l, 0, smb) : await writeEmail(c, l, 0); out.push({ to: l.email, company: l.company, ...e }); }
   db.prepare("UPDATE campaigns SET samples=? WHERE id=?").run(JSON.stringify(out), campaignId);
   return out;
 }
@@ -97,6 +111,7 @@ function eligibleLeads(c, limit) {
   return db.prepare(`SELECT l.* FROM leads l
     WHERE l.segment=? AND l.status='verified' AND l.mx_ok=1 AND l.email_type IN ('business','role')
       AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.email=l.email)
+      ${c.segment === "web_pitch" ? "AND l.company IS NOT NULL AND length(trim(l.company)) BETWEEN 3 AND 80 AND (l.country IS NULL OR l.country LIKE '%India%')" : ""}
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND (e.state='active' OR e.created_at > datetime('now', ?)))
       AND NOT EXISTS (SELECT 1 FROM leads l2 JOIN enrollments e2 ON e2.lead_id=l2.id WHERE l2.domain=l.domain AND e2.state='active')
     ORDER BY COALESCE(l.score,5) DESC, l.id ASC LIMIT ?`).all(c.segment, `-${RECONTACT_DAYS} days`, limit);
@@ -145,12 +160,12 @@ export async function guardCampaigns() {
 /** Send due emails. Returns count sent. */
 export async function sendDue() {
   if (!inSendWindow()) return 0;
-  let sent = 0;
+  let sent = 0; const aiOk = budgetLeft() > 0;   // no AI budget → only template (web_pitch) campaigns send
   for (const mb of db.prepare("SELECT * FROM mailboxes WHERE active=1").all()) {
     let quota = Math.min(PER_TICK_PER_MAILBOX, mailboxCapacity(mb).left);
     if (quota <= 0) continue;
     const due = db.prepare(`SELECT e.*, c.status cstatus FROM enrollments e JOIN campaigns c ON c.id=e.campaign_id
-      WHERE e.mailbox_id=? AND e.state='active' AND e.next_at <= datetime('now') AND c.status='approved' ORDER BY e.step_done DESC, e.next_at ASC LIMIT ?`).all(mb.id, quota);
+      WHERE e.mailbox_id=? AND e.state='active' AND e.next_at <= datetime('now') AND c.status='approved' ${aiOk ? "" : "AND c.segment='web_pitch'"} ORDER BY e.step_done DESC, e.next_at ASC LIMIT ?`).all(mb.id, quota);
     for (const e of due) {
       const lead = db.prepare("SELECT * FROM leads WHERE id=?").get(e.lead_id);
       const c = db.prepare("SELECT * FROM campaigns WHERE id=?").get(e.campaign_id);
@@ -159,7 +174,7 @@ export async function sendDue() {
       }
       const step = e.step_done; const g = gaps(c);
       try {
-        const mail = await writeEmail(c, lead, step, e.first_subject);
+        const mail = c.segment === "web_pitch" ? await webPitchMail(lead, step, mb) : await writeEmail(c, lead, step, e.first_subject);
         const subject = step === 0 ? mail.subject : `Re: ${e.first_subject}`;
         const msgId = await sendMail(mb, { to: lead.email, subject, text: mail.body, leadId: lead.id,
           inReplyTo: step ? e.last_message_id : undefined, references: step ? [e.first_message_id, e.last_message_id].filter(Boolean).join(" ") : undefined });
@@ -172,6 +187,7 @@ export async function sendDue() {
         db.prepare("UPDATE mailboxes SET last_error=NULL WHERE id=?").run(mb.id);
         sent++;
       } catch (err) {
+        if (err.skipLead) { db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id); continue; }
         db.prepare("INSERT INTO outreach(enrollment_id,lead_id,campaign_id,mailbox_id,step,status,error) VALUES(?,?,?,?,?, 'failed', ?)").run(e.id, e.lead_id, e.campaign_id, mb.id, step, String(err.message).slice(0, 300));
         db.prepare("UPDATE mailboxes SET last_error=? WHERE id=?").run(String(err.message).slice(0, 300), mb.id);
         log("outreach", `Send failed (${mb.email} → lead ${e.lead_id}): ${err.message}`, "error");

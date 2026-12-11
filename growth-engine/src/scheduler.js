@@ -28,7 +28,7 @@ export async function tick(chained = false) {
 
     if (!chained && db.prepare("SELECT COUNT(*) n FROM mailboxes WHERE active=1").get().n) {
       state.lastInbox = await safe("inbox", inboxTick);
-      if (budgetLeft() > 0) state.lastSent = await safe("outreach", outreachTick);
+      state.lastSent = await safe("outreach", outreachTick);   // AI campaigns self-skip when budget is 0; template web pitch still sends
     }
 
     if (budgetLeft() <= 0) { setPaused("Monthly AI budget reached — auto-resumes next month or when you raise the budget"); return; }
