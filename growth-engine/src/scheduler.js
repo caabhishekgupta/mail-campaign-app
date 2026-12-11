@@ -23,7 +23,7 @@ export async function tick(chained = false) {
   if (running) return; running = true; workDone = false; state.lastTick = new Date().toISOString();
   try {
     if (getSetting("engine_on") !== "1") { state.status = "stopped"; return; }
-    state.status = "running"; state.pausedReason = null;
+    state.status = "running";
     await safe("demo-expiry", async () => expireDemos());
 
     if (!chained && db.prepare("SELECT COUNT(*) n FROM mailboxes WHERE active=1").get().n) {

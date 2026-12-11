@@ -382,6 +382,29 @@ app.post("/api/admin/dns-check", auth, wrap(async (req, res) => {
   res.json(out);
 }));
 
+// Why did mails bounce? Reads the mail server's own log (fixed command, owner only) and groups the reasons.
+app.get("/api/admin/bounce-report", auth, wrap(async (req, res) => {
+  const { execFile } = await import("node:child_process");
+  const out = await new Promise((ok) => execFile("docker", ["exec", "mailserver", "sh", "-c", "grep -ahE 'status=(bounced|deferred)' /var/log/mail/mail.log | tail -n 3000"], { maxBuffer: 8e6, timeout: 20000 }, (e, so) => ok(so || "")));
+  const groups = {}; const byDom = {}; let bounced = 0, deferred = 0; const seen = new Set();
+  for (const line of out.split("\n")) {
+    const m = line.match(/to=<([^>]+)>.*status=(bounced|deferred) \((.*)\)\s*$/); if (!m) continue;
+    if (m[2] === "deferred") { deferred++; continue; }
+    if (seen.has(m[1])) continue; seen.add(m[1]); bounced++;
+    const dom = m[1].split("@")[1] || "";
+    const kind = /gmail|googlemail/.test(dom) ? "gmail" : /outlook|hotmail|live\.|msn/.test(dom) ? "microsoft" : /yahoo|rediff/.test(dom) ? "yahoo/rediff" : "business domain";
+    byDom[kind] = (byDom[kind] || 0) + 1;
+    let r = m[3].replace(/host \S+ said: /, "").replace(/<[^>]*>/g, "<addr>").replace(/\b[\w.+-]+@[\w.-]+\b/g, "<addr>").replace(/\s+/g, " ");
+    const cls = /user unknown|no such user|does not exist|recipient address rejected|mailbox unavailable|unknown user|invalid recipient|not found|no mailbox|5\.1\.1|address rejected|unrouteable|disabled|inactive/i.test(r) ? "A. Address does not exist / inactive"
+      : /quota|mailbox full|over quota|5\.2\.2/i.test(r) ? "B. Mailbox full"
+      : /spam|blocked|blacklist|reputation|policy|rbl|spamhaus|denied|rejected due|5\.7\.|dmarc|spf|dkim|ptr|reverse/i.test(r) ? "C. Rejected as spam / policy / reputation"
+      : /host or domain name not found|name service error|connection refused|timed out|no route|nxdomain|loops back/i.test(r) ? "D. Recipient domain / server not working"
+      : "E. Other";
+    (groups[cls] ||= { n: 0, samples: [] }).n++; if (groups[cls].samples.length < 4) groups[cls].samples.push(r.slice(0, 220));
+  }
+  res.json({ bounced, deferred, groups, byDom });
+}));
+
 app.get("/api/settings", auth, (req, res) => res.json({
   monthly_budget_usd: +getSetting("monthly_budget_usd"), tick_minutes: +getSetting("tick_minutes"),
   parallel_workers: +getSetting("parallel_workers", "1"), unlimited_mode: getSetting("unlimited_mode", "0") === "1",
