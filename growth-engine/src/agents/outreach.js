@@ -107,7 +107,18 @@ export async function makeSamples(campaignId) {
   return out;
 }
 
+// Website pitch is for small local businesses only (shops, clinics, salons...), never big companies.
+const WEB_LOCAL = /dent|clinic|doctor|hospital|physio|ayurved|homeo|salon|beauty|spa\b|parlou?r|restaurant|cafe|bakery|sweet|caterer|gym|fitness|yoga|coach|tuition|tutor|academy|school|institute|classes|boutique|jewel|optical|pharmacy|chemist|garage|car service|photograph|florist|tailor|interior|real ?estate|property|travel agen|tours|hotel|lodge|lawyer|advocate|architect|pet |veterin|laundry|printing|event|decorat|furniture|store|shop|kirana|studio/i;
+const WEB_BIG = /\b(ltd|limited|pvt|private|industr|export|manufactur|corporation|corp|group|llp|inc|enterprises? ltd|mills?|plc)\b/i;
+export const isLocalBiz = (l) => WEB_LOCAL.test(l.category || "") && !WEB_BIG.test(`${l.category || ""} ${l.company || ""}`);
 function eligibleLeads(c, limit) {
+  if (c.segment === "web_pitch") {
+    const seen = new Set();
+    return eligibleLeadsRaw(c, 5000).filter((l) => { const k = String(l.company).toLowerCase().trim(); if (!isLocalBiz(l) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, limit);
+  }
+  return eligibleLeadsRaw(c, limit);
+}
+function eligibleLeadsRaw(c, limit) {
   return db.prepare(`SELECT l.* FROM leads l
     WHERE l.segment=? AND l.status='verified' AND l.mx_ok=1 AND l.email_type IN ('business','role')
       AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.email=l.email)

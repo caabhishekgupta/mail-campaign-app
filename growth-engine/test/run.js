@@ -257,14 +257,14 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   const oldB = gs("monthly_budget_usd"); ss("monthly_budget_usd", "0");
   const sentW = []; globalThis.__TEST_TRANSPORT__ = { sendMail: async (m) => { sentW.push(m); return { messageId: m.messageId }; } };
   const L = (e, co, ctry) => db.prepare("INSERT INTO leads(email,domain,segment,status,mx_ok,email_type,company,city,country,category,phone) VALUES(?,?,'web_pitch','verified',1,'business',?,?,?,?,?)").run(e, e.split("@")[1], co, "Pune", ctry, "Gym", "9876543210").lastInsertRowid;
-  const a = L("info@fitzonepune.in", "FitZone Gym", "India"); L("hi@usgym.com", "US Gym", "United States"); L("x@nocompany.in", null, "India");
+  const a = L("info@fitzonepune.in", "FitZone Gym", "India"); L("hi@usgym.com", "US Gym", "United States"); L("x@nocompany.in", null, "India"); db.prepare("INSERT INTO leads(email,domain,segment,status,mx_ok,email_type,company,city,country,category,score) VALUES('hr@bigauto.in','bigauto.in','web_pitch','verified',1,'business','Big Auto & Electronics Ltd','Gurgaon','India','Auto parts manufacturer',9)").run();
   const cid = db.prepare("INSERT INTO campaigns(name,segment,offer,cta,step_gaps,daily_new,status,samples) VALUES('Web pitch','web_pitch','x','y','0,4,9',10,'approved','[]')").run().lastInsertRowid;
   const smp = await o.makeSamples(cid); assert.ok(smp.length >= 1 && smp.every((x) => x.body.includes("go.fileconsult.store/demo/") && !/consultguruji/i.test(x.body)));
   db.prepare("UPDATE campaigns SET status='approved' WHERE id=?").run(cid);
   const realNow = Date.now; const d0 = new Date("2026-12-11T08:00:00Z").getTime(); Date.now = () => d0;   // Fri 13:30 IST
   try { o.enrollNew(); await o.sendDue(); } finally { Date.now = realNow; }
   const tos = sentW.map((m) => m.to); assert.ok(tos.includes("info@fitzonepune.in"), "India lead with company gets pitch");
-  assert.ok(!tos.includes("hi@usgym.com") && !tos.includes("x@nocompany.in"), "foreign / no-company leads skipped");
+  assert.ok(!tos.includes("hi@usgym.com") && !tos.includes("x@nocompany.in") && !tos.includes("hr@bigauto.in"), "foreign / no-company / big-company leads skipped");
   const m1 = sentW.find((m) => m.to === "info@fitzonepune.in"); assert.ok(m1.subject === "FitZone Gym - website design" && m1.text.includes("4,999") && m1.text.includes("8839635379") && m1.from.address === "web@fileconsult.store");
   assert.ok(db.prepare("SELECT 1 FROM demos WHERE lead_id=? AND status='active'").get(a), "demo linked to lead");
   const f = await o.webPitchMail(db.prepare("SELECT * FROM leads WHERE id=?").get(a), 1, { email: "web@fileconsult.store" }); assert.ok(f.body.includes("Just checking") && f.body.includes("/demo/"));
