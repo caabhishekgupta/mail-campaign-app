@@ -55,7 +55,7 @@ async function load(){try{
  if(S.tab==="settings")S.settings=await api("/settings");
  if(S.tab==="mailboxes")S.boxes=await api("/mailboxes");
  if(S.tab==="campaigns"){S.camps=await api("/campaigns");S.boxes=await api("/mailboxes")}
- if(S.tab==="demos")S.demos=await api("/demos");
+ if(S.tab==="demos"){S.demos=await api("/demos");S.enq=await api("/enquiries").catch(()=>[])}
  if(S.tab==="inbox")S.replies=await api("/replies"+(S.rcat?"?category="+S.rcat:""));
  render()}catch(e){toast(e.message,"err")}}
 async function loadLeads(){const q=new URLSearchParams(Object.entries(S.lf).filter(([,v])=>v));S.leads=await api("/leads?limit=200&"+q)}
@@ -79,6 +79,8 @@ demos(){const D=S.demos||[];const f=(id,l,ph="")=>`<div><label>${l}</label><inpu
  <p class=muted>Google Business Profile ki details daalo → AI 1-page sample website banayega (private link, "not official" banner, Google me index nahi, ${30} din baad auto-delete). Google ki photos use nahi hoti.</p>
  <div class="grid g2">${f("dn","Business name *","Smile Dental Clinic")}${f("dc","Category","Dental clinic")}${f("da","Address","Shop 4, Andheri West, Mumbai 400053")}${f("dp","Phone","98xxxxxxxx")}${f("dh","Timings (| se alag)","Mon-Sat 10am-8pm | Sun closed")}${f("dm","Google Maps link","https://maps.google.com/...")}${f("dr","Rating","4.6")}${f("drc","Reviews count","120")}</div>
  <button class=btn style="margin-top:12px" onclick="mkDemo()" id=mkb>✨ Demo banao</button></div>
+ <div class=card><h3 style="margin-top:0">🔥 Website enquiries (${(S.enq||[]).length}) <a class="btn ghost sm" href="https://go.fileconsult.store" target=_blank rel=noopener>Open website</a></h3><table><tr><th>When</th><th>Name</th><th>Phone</th><th>Business</th><th>Message</th><th></th></tr>
+ ${(S.enq||[]).map(e=>`<tr><td>${when(e.created_at)}</td><td><b>${esc(e.name)}</b></td><td class=mono>${esc(e.phone)}</td><td>${esc(e.business||"")}</td><td>${esc(e.message||"")}</td><td>${e.handled?"✓":`<button class="btn sm" onclick="api('/enquiries/${e.id}/handled',{method:'POST'}).then(load)">Done</button>`}</td></tr>`).join("")||'<tr><td colspan=6 class=muted>Abhi koi enquiry nahi.</td></tr>'}</table></div>
  <div class=card><h3 style="margin-top:0">Demos (${D.length})</h3><table><tr><th>Business</th><th>Type</th><th>Lead email</th><th>Views</th><th>Interested</th><th>Status</th><th>Expires</th><th></th></tr>
  ${D.map(d=>`<tr><td><b>${esc(d.name)}</b><div class=muted>${esc(d.city||"")} ${esc(d.phone||"")}</div></td><td>${esc(d.theme)}${d.ai_used?"":" <span class=muted>(template)</span>"}</td><td class=mono>${esc(d.email||"-")}</td><td>${d.views}</td><td>${d.interested_at?"🔥 "+when(d.interested_at):"-"}</td><td><span class=badge>${d.status}</span></td><td>${when(d.expires_at)}</td>
  <td>${d.status==="active"?`<a class="btn sm" href="${esc(d.url)}" target=_blank rel=noopener>Open</a> <button class="btn ghost sm" onclick="navigator.clipboard.writeText('${esc(d.url)}');toast('Link copied')">Copy</button> <button class="btn ghost sm" onclick="testDemo(${d.id})">✉ Test email</button> <button class="btn ghost sm" onclick="delDemo(${d.id})">Delete</button>`:""}</td></tr>`).join("")||'<tr><td colspan=8 class=muted>Abhi koi demo nahi.</td></tr>'}</table></div>`},

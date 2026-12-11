@@ -11,6 +11,7 @@ import { makeSamples, suggestCampaign } from "./agents/outreach.js";
 import { verifyUnsub, suppressLead, mailboxCapacity, notifyOwner, transportFor, sendMail } from "./mailer.js";
 import * as scheduler from "./scheduler.js";
 import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER, PHONES, pitchEmail } from "./agents/webDemo.js";
+import { studioPage, sampleDemoPage, saveEnquiry } from "./studioSite.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 
@@ -66,7 +67,21 @@ app.use((req, res, next) => {
       db.prepare("UPDATE demos SET views=views+1, last_view=datetime('now') WHERE id=?").run(d.id);
     return res.send(renderDemo(d));
   }
-  if (req.path === "/" && req.hostname.endsWith("fileconsult.store")) return res.send(page(BRAND(), `<h1>${BRAND()}</h1><p>Modern, mobile-friendly websites for small businesses — ${OFFER()}.</p><p>Call / WhatsApp: <b>${PHONES()}</b> · <a href="https://fileconsult.store">fileconsult.store</a></p><p class="muted">If you received an email from us and don't want more, use the link in that email or reply "no".</p>`));
+  if (req.hostname.endsWith("fileconsult.store")) {
+    if (req.path === "/" && req.method === "GET") return res.send(studioPage());
+    const sm = req.path.match(/^\/sample\/([a-z]+)\/?$/);
+    if (sm && req.method === "GET") { const h = sampleDemoPage(sm[1]); if (h) { res.set("X-Robots-Tag", "noindex"); return res.send(h); } }
+    if (req.path === "/enquiry" && req.method === "POST") {
+      const r = saveEnquiry(req.body || {}, req.ip || "");
+      if (r.error) return res.status(400).json({ error: r.error });
+      if (r.enquiry) notifyOwner(`🔥 Website ENQUIRY (form on go.fileconsult.store)
+Name: ${r.enquiry.name}
+Phone: ${r.enquiry.phone}
+Business: ${r.enquiry.business || "-"}
+Message: ${r.enquiry.message || "-"}`).catch(() => {});
+      return res.json({ ok: true });
+    }
+  }
   if (req.path === "/" ) return res.send(page("TaxGuruji — CA Abhishek Gupta", `<h1>TaxGuruji</h1><p>Business outreach desk of <b>CA Abhishek Gupta</b> (Chartered Accountant, Mumbai, 13+ years) and <a href="https://consultguruji.com">ConsultGuruji Advisory</a> — GST, income tax, company &amp; LLP compliance, accounting, virtual CFO and business websites.</p><p>Contact: <a href="https://consultguruji.com">consultguruji.com</a></p><p class="muted">${getSetting("sender_address")}<br>If you received an email from us and don't want more, use the unsubscribe link in that email or reply "no".</p>`));
   return res.status(404).send(page("Not found", "<h1>Not found</h1>"));
 });
@@ -315,6 +330,8 @@ app.post("/api/replies/:id/handled", auth, (req, res) => { db.prepare("UPDATE re
 
 // ---------- settings ----------
 // ---------- web demos ----------
+app.get("/api/enquiries", auth, (req, res) => res.json(db.prepare("SELECT id,name,phone,business,message,handled,created_at FROM web_enquiries ORDER BY id DESC LIMIT 200").all()));
+app.post("/api/enquiries/:id/handled", auth, (req, res) => { db.prepare("UPDATE web_enquiries SET handled=1 WHERE id=?").run(+req.params.id); res.json({ ok: true }); });
 app.get("/api/demos", auth, (req, res) => res.json(db.prepare(`SELECT d.id,d.token,d.name,d.category,d.theme,d.city,d.phone,d.status,d.views,d.last_view,d.interested_at,d.ai_used,d.created_at,d.expires_at,l.email
   FROM demos d LEFT JOIN leads l ON l.id=d.lead_id ORDER BY d.id DESC LIMIT 300`).all().map((d) => ({ ...d, url: demoUrl(d.token) }))));
 app.post("/api/demos", auth, wrap(async (req, res) => {

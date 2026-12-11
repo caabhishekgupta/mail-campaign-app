@@ -262,7 +262,7 @@ ${tel ? `<div class="card"><h3>📞 Call / WhatsApp</h3><p><a href="tel:+${tel}"
 <section class="alt" id="get"><div class="wrap"><div class="offer"><div><h3>Like this website for ${esc(d.name)}?</h3>
 <p>${esc(OFFER())}. Made live in a few days by ${brand}. Your own photos, logo &amp; content can be added.<br>Call / WhatsApp: <b>${esc(PHONES())}</b></p></div>
 ${preview ? `<span class="btn">Yes, I'm interested</span>` : `<form method="post" action="/demo/${esc(d.token)}/interest"><button class="btn">Yes, I'm interested</button></form>`}</div></div></section>
-<footer><div class="wrap">© ${new Date().getFullYear()} ${esc(d.name)} · Sample design by ${brand} (<a href="https://fileconsult.store" target="_blank" rel="noopener">fileconsult.store</a>, ${esc(PHONES())}).
+<footer><div class="wrap">© ${new Date().getFullYear()} ${esc(d.name)} · Sample design by ${brand} (<a href="https://go.fileconsult.store" target="_blank" rel="noopener">go.fileconsult.store</a>, ${esc(PHONES())}).
 Business details shown are from its public Google Business Profile. This sample page is private, not indexed by search engines, and is deleted automatically after ${DEMO_DAYS} days.</div></footer>
 ${wa ? `<a class="float" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18a8 8 0 01-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1112 20zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.5 6.5 0 01-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.8 11.9 11.9 0 004.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 001.8-1.3 2.3 2.3 0 00.2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></a>` : ""}
 </body></html>`;
@@ -271,7 +271,7 @@ ${wa ? `<a class="float" href="${esc(wa)}" target="_blank" rel="noopener" aria-l
 export const goneDemoPage = () => `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample removed</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:0 20px;color:#0f172a}</style></head><body>
 <h1>This sample page is no longer available</h1><p>It was a free sample design by ${esc(BRAND())}. It has expired or was removed.</p>
-<p>Need a website? Call / WhatsApp ${esc(PHONES())} or visit <a href="https://fileconsult.store">fileconsult.store</a>.</p></body></html>`;
+<p>Need a website? Call / WhatsApp ${esc(PHONES())} or visit <a href="https://go.fileconsult.store">go.fileconsult.store</a>.</p></body></html>`;
 
 /** Plain-text pitch email for one demo. Kept short, personal and low on sales words so it reads like a 1:1 mail (inbox, not spam). */
 export function pitchEmail(d, url) {
@@ -291,6 +291,6 @@ Reply to this email or call / WhatsApp me on ${PHONES()}.
 
 Thanks,
 ${BRAND()}
-fileconsult.store`;
+https://go.fileconsult.store`;
   return { subject, body };
 }

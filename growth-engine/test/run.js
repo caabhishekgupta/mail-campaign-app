@@ -290,6 +290,17 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   delete globalThis.__VERIFY__; delete globalThis.__TEST_TRANSPORT__;
   console.log("✓ verify before send: invalid stopped, unknown retried later, ok/catch-all sent"); }
 console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
+// studio website on go.fileconsult.store
+{ const { default: h } = await import("node:http");
+  const rq = (p, method = "GET", body) => new Promise((res) => { const q = h.request(base + p, { method, headers: { host: "go.fileconsult.store", "content-type": "application/json" } }, (resp) => { let d = ""; resp.on("data", (c) => (d += c)); resp.on("end", () => res({ status: resp.statusCode, body: d })); }); if (body) q.write(JSON.stringify(body)); q.end(); });
+  let x = await rq("/"); assert.ok(x.status === 200 && x.body.includes("FileConsult Web Studio") && x.body.includes("4,999") && x.body.includes("8839635379") && !/consultguruji/i.test(x.body) && !x.body.includes("Growth Engine"));
+  x = await rq("/sample/dental"); assert.ok(x.status === 200 && x.body.includes("BrightSmile Dental Clinic")); x = await rq("/sample/nope"); assert.equal(x.status, 404);
+  x = await rq("/enquiry", "POST", { name: "Ravi", phone: "98765 43210", business: "Ravi Sweets, Thane", message: "Need site" }); assert.equal(x.status, 200);
+  x = await rq("/enquiry", "POST", { name: "R", phone: "12" }); assert.equal(x.status, 400);
+  x = await rq("/enquiry", "POST", { name: "Bot", phone: "9876543210", website: "http://spam" }); assert.equal(x.status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM web_enquiries").get().n, 1, "honeypot + invalid not stored");
+  const e = JSON.parse((await http("/api/enquiries", { cookie })).body); assert.equal(e[0].name, "Ravi"); assert.equal((await http("/api/enquiries")).status, 401);
+  console.log("✓ studio website: landing, samples, enquiry form (validation, honeypot), dashboard list"); }
 srv.close();
 console.log("✓ public domain: landing, dashboard hidden, one-click unsubscribe");
 console.log("✓ API: auth, overview, masked keys, CSV, missions");
