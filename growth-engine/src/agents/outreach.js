@@ -160,8 +160,16 @@ export function enrollNew() {
 /** Bounce-rate guard: pause a campaign if hard bounces > 2% of the last 7 days' sends (min 50 sends). */
 export async function guardCampaigns() {
   for (const c of db.prepare("SELECT * FROM campaigns WHERE status='approved'").all()) {
-    const s = db.prepare(`SELECT SUM(status IN ('sent','bounced')) sent, SUM(status='bounced') bounced FROM outreach WHERE campaign_id=? AND sent_at > datetime('now','-7 days')`).get(c.id);
+    const s = db.prepare(`SELECT SUM(status IN ('sent','bounced')) sent, SUM(status='bounced') bounced FROM outreach WHERE campaign_id=? AND sent_at > datetime('now','-7 days') AND sent_at >= COALESCE(?, '2000-01-01')`).get(c.id, c.approved_at);   // only sends since the owner's last approval/resume
     const unsub = db.prepare(`SELECT COUNT(*) n FROM replies r JOIN enrollments e ON e.id=r.enrollment_id WHERE e.campaign_id=? AND r.category IN ('unsubscribe','angry') AND r.received_at > datetime('now','-7 days')`).get(c.id).n;
+    // Auto-ramp for website pitch: once a day, if bounces since approval are healthy (<2% on 100+ sends), add 100/day up to 1,000.
+    if (c.segment === "web_pitch" && getSetting("ramp_day_" + c.id) !== istDay()) {
+      setSetting("ramp_day_" + c.id, istDay());
+      if ((s.sent || 0) >= 100 && s.bounced / s.sent < 0.02 && c.daily_new < 1000) {
+        const nd = Math.min(1000, c.daily_new + 100); db.prepare("UPDATE campaigns SET daily_new=? WHERE id=?").run(nd, c.id);
+        log("outreach", `Campaign "${c.name}": bounce ${(100 * s.bounced / s.sent).toFixed(1)}% is healthy → daily volume raised to ${nd}`);
+      }
+    }
     let reason = null;
     if ((s.sent || 0) >= 50 && s.bounced / s.sent > 0.02) reason = `Bounce rate ${(100 * s.bounced / s.sent).toFixed(1)}% > 2%`;
     else if ((s.sent || 0) >= 50 && unsub / s.sent > 0.02) reason = `Unsubscribe/angry replies ${(100 * unsub / s.sent).toFixed(1)}% > 2%`;
