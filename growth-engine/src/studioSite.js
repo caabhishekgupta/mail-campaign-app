@@ -36,7 +36,8 @@ export function saveEnquiry(body, ip) {
   return { ok: true, enquiry: e };
 }
 
-export function studioPage() {
+export function studioPage({ base = "", main = false } = {}) {
+  // base: absolute origin for sample/enquiry URLs when this page is embedded on the main site (fileconsult.store/web-design)
   const brand = esc(BRAND()), price = esc(PRICE()), phones = PHONES().split(",").map((p) => p.trim()).filter(Boolean);
   const steps = [["01", "Share your details", "Send your business name, services, photos and logo on WhatsApp. No forms, no meetings needed."],
     ["02", "See your design", "We build your website and share a private preview link. Ask for changes in text, colours or sections."],
@@ -53,6 +54,7 @@ export function studioPage() {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${brand} — Business websites, live in days | ₹${price} with domain &amp; hosting</title>
 <meta name="description" content="${brand} designs fast, mobile-friendly websites for shops, clinics, salons and professionals. ₹${price} fixed with .in/.com domain and 1 year hosting. No advance — pay after your website is live.">
+<link rel="canonical" href="https://fileconsult.store/web-design">
 <meta property="og:title" content="${brand} — Business websites, live in days"><meta property="og:type" content="website"><meta name="theme-color" content="#070b16">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font:16px/1.65 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#e6e9f2;background:#070b16;-webkit-font-smoothing:antialiased}
@@ -87,8 +89,8 @@ ul.ok{list-style:none;padding:0;margin:22px 0 26px}ul.ok li{padding:7px 0 7px 30
 .hp{position:absolute;left:-9999px}#msg{font-size:14.5px;min-height:20px}details{border-bottom:1px solid rgba(148,163,184,.14);padding:18px 0}summary{cursor:pointer;font-weight:650;font-size:17px;list-style:none}summary::-webkit-details-marker{display:none}details p{color:#aab3c8;margin:10px 0 0}
 footer{border-top:1px solid rgba(148,163,184,.12);padding:34px 0;color:#8b95ab;font-size:14px}.fab{position:fixed;right:18px;bottom:18px;background:#22c55e;color:#04121f;font-weight:800;padding:13px 18px;border-radius:99px;box-shadow:0 10px 30px rgba(34,197,94,.35);z-index:30}
 </style></head><body><div class="bg"><div class="grid-bg"></div></div>
-<header><div class="wrap"><nav><a class="logo" href="#top"><i>&lt;/&gt;</i>${brand}</a>
-<div class="links"><a href="#work">Samples</a><a href="#how">Process</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a class="cta" href="#contact">Get my website</a></div></nav></div></header>
+<header><div class="wrap"><nav><a class="logo" href="${main ? "/" : "#top"}"><i>&lt;/&gt;</i>${brand}</a>
+<div class="links"><a href="#work">Samples</a><a href="#how">Process</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>${main ? `<a href="/">Software directory</a>` : ""}<a class="cta" href="#contact">Get my website</a></div></nav></div></header>
 <main id="top"><section class="hero"><div class="wrap">
 <div class="pill"><b></b> Taking new website projects</div>
 <h1>Websites that bring <span class="grad">calls, WhatsApp chats and walk-ins</span> to your business.</h1>
@@ -106,7 +108,7 @@ footer{border-top:1px solid rgba(148,163,184,.12);padding:34px 0;color:#8b95ab;f
 <section id="features"><div class="wrap"><h2>Built properly, not from a template dump</h2><p class="sub">Everything a local business needs to look professional online and get found.</p>
 <div class="cards">${feats.map(([h, p]) => `<div class="card"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div></div></section>
 <section id="work"><div class="wrap"><h2>Sample designs</h2><p class="sub">Example layouts for different kinds of businesses. Names shown are samples. Your site is designed around your own brand, photos and services.</p>
-<div class="samples">${Object.entries(SAMPLES).map(([k, b]) => `<a class="shot" href="/sample/${k}" target="_blank" rel="noopener"><div class="fr"><iframe loading="lazy" src="/sample/${k}" title="${esc(b.category)} sample" tabindex="-1"></iframe></div><div class="cap">${esc(b.category)}<span>Open →</span></div></a>`).join("")}</div></div></section>
+<div class="samples">${Object.entries(SAMPLES).map(([k, b]) => `<a class="shot" href="${base}/sample/${k}" target="_blank" rel="noopener"><div class="fr"><iframe loading="lazy" src="${base}/sample/${k}" title="${esc(b.category)} sample" tabindex="-1"></iframe></div><div class="cap">${esc(b.category)}<span>Open →</span></div></a>`).join("")}</div></div></section>
 <section id="how"><div class="wrap"><h2>How it works</h2><p class="sub">Four simple steps, mostly on WhatsApp.</p>
 <div class="cards">${steps.map(([n, h, p]) => `<div class="card"><div class="num">${n}</div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div></div></section>
 <section id="pricing"><div class="wrap"><h2>One price. Nothing hidden.</h2><p class="sub">No advance and no surprise bills.</p><div class="price">
@@ -117,6 +119,12 @@ footer{border-top:1px solid rgba(148,163,184,.12);padding:34px 0;color:#8b95ab;f
 <section id="faq"><div class="wrap"><h2>Questions</h2><p class="sub">Straight answers.</p>${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section></main>
 <footer><div class="wrap">© ${new Date().getFullYear()} ${brand} · Mumbai, India · Call / WhatsApp ${esc(phones.join(", "))}<br>Received an email from us and do not want more? Use the link in that email or reply "no".</div></footer>
 ${phones[0] ? `<a class="fab" href="${esc(wa(phones[0]))}" target="_blank" rel="noopener">WhatsApp us</a>` : ""}
-<script>document.getElementById("f").addEventListener("submit",async function(e){e.preventDefault();var m=document.getElementById("msg"),d=Object.fromEntries(new FormData(this));m.style.color="#aab3c8";m.textContent="Sending…";try{var r=await fetch("/enquiry",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(d)});var j=await r.json();if(j.ok){this.reset();m.style.color="#34d399";m.textContent="Thank you! We will call or WhatsApp you shortly."}else{m.style.color="#fca5a5";m.textContent=j.error||"Please try again."}}catch(x){m.style.color="#fca5a5";m.textContent="Could not send. Please call or WhatsApp us."}});</script>
+<script>document.getElementById("f").addEventListener("submit",async function(e){e.preventDefault();var m=document.getElementById("msg"),d=Object.fromEntries(new FormData(this));m.style.color="#aab3c8";m.textContent="Sending…";try{var r=await fetch("${base}/enquiry",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(d)});var j=await r.json();if(j.ok){this.reset();m.style.color="#34d399";m.textContent="Thank you! We will call or WhatsApp you shortly."}else{m.style.color="#fca5a5";m.textContent=j.error||"Please try again."}}catch(x){m.style.color="#fca5a5";m.textContent="Could not send. Please call or WhatsApp us."}});</script>
 </body></html>`;
 }
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+/** Python patch run once on the fileconsult.store hosting shell (adds /web-design, home promo, nav links, tech theme). */
+export const FC_PATCH = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "deploy", "fc_patch.py"), "utf8");

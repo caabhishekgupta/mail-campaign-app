@@ -11,7 +11,7 @@ import { makeSamples, suggestCampaign } from "./agents/outreach.js";
 import { verifyUnsub, suppressLead, mailboxCapacity, notifyOwner, transportFor, sendMail } from "./mailer.js";
 import * as scheduler from "./scheduler.js";
 import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER, PHONES, pitchEmail } from "./agents/webDemo.js";
-import { studioPage, sampleDemoPage, saveEnquiry } from "./studioSite.js";
+import { studioPage, sampleDemoPage, saveEnquiry, FC_PATCH } from "./studioSite.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 
@@ -69,6 +69,9 @@ app.use((req, res, next) => {
   }
   if (req.hostname.endsWith("fileconsult.store")) {
     if (req.path === "/" && req.method === "GET") return res.send(studioPage());
+    if (req.path === "/studio-export" && req.method === "GET") return res.send(studioPage({ base: "https://go.fileconsult.store", main: true }));
+    if (req.path === "/fc-patch.py" && req.method === "GET") return res.type("text/plain").send(FC_PATCH);
+    if (req.path === "/enquiry") { res.set({ "Access-Control-Allow-Origin": "https://fileconsult.store", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }); if (req.method === "OPTIONS") return res.status(204).end(); }
     const sm = req.path.match(/^\/sample\/([a-z]+)\/?$/);
     if (sm && req.method === "GET") { const h = sampleDemoPage(sm[1]); if (h) { res.set("X-Robots-Tag", "noindex"); return res.send(h); } }
     if (req.path === "/enquiry" && req.method === "POST") {
