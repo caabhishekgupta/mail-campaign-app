@@ -402,8 +402,12 @@ app.get("/api/admin/bounce-report", auth, wrap(async (req, res) => {
       : "E. Other";
     (groups[cls] ||= { n: 0, samples: [] }).n++; if (groups[cls].samples.length < 4) groups[cls].samples.push(r.slice(0, 220));
   }
+  const sh = (c) => new Promise((ok) => execFile("docker", ["exec", "mailserver", "sh", "-c", c], { maxBuffer: 2e6, timeout: 20000 }, (e, so) => ok(String(so || "").trim())));
+  const queue = await sh("postqueue -p | tail -n 1");
+  const delivered = await sh("grep -a 'status=sent' /var/log/mail/mail.log | grep -av 'relay=127.0.0.1' | grep -av 'relay=dovecot' | grep -aoE 'to=<[^>]+>' | sort -u | wc -l");
+  const ipv = await sh("postconf -h inet_protocols");
   const verify = db.prepare("SELECT COALESCE(verify_status,'not checked') s, COUNT(*) n FROM leads WHERE verify_at > datetime('now','-2 days') GROUP BY 1").all();
-  res.json({ bounced, deferred, groups, byDom, deferredTop: Object.entries(defReasons).sort((a, b) => b[1] - a[1]).slice(0, 8), verify });
+  res.json({ bounced, deferred, groups, byDom, queue, deliveredUnique: +delivered || 0, inet_protocols: ipv, deferredTop: Object.entries(defReasons).sort((a, b) => b[1] - a[1]).slice(0, 8), verify });
 }));
 
 app.post("/api/admin/verify-test", auth, wrap(async (req, res) => {
