@@ -2,6 +2,7 @@
 // send within warm-up caps and the IST send window, follow up in-thread, stop on bad signals.
 import { db, getSetting, setSetting, istDay, log } from "../db.js";
 import { runAI, parseJSON, budgetLeft } from "../ai.js";
+import { verifyLead } from "../verify.js";
 import { createDemo, demoUrl, pitchEmail, BRAND, PRICE, PHONES } from "./webDemo.js";
 import { sendMail, mailboxCapacity, inSendWindow, notifyOwner } from "../mailer.js";
 
@@ -139,7 +140,7 @@ function pickMailbox(purpose) {
 export function enrollNew() {
   let total = 0;
   for (const c of db.prepare("SELECT * FROM campaigns WHERE status='approved'").all()) {
-    const today = db.prepare("SELECT COUNT(*) n FROM enrollments WHERE campaign_id=? AND substr(created_at,1,10)=?").get(c.id, istDay()).n;
+    const today = db.prepare("SELECT COUNT(*) n FROM enrollments WHERE campaign_id=? AND substr(created_at,1,10)=? AND NOT (state='stopped' AND step_done=0)").get(c.id, istDay()).n;
     const boxes = db.prepare("SELECT * FROM mailboxes WHERE active=1 AND purpose=?").all(c.segment);
     if (!boxes.length) continue;
     // never enrol more new people in a day than the mailboxes may send today (warm-up aware)
@@ -188,6 +189,16 @@ export async function sendDue() {
         db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id); continue;
       }
       const step = e.step_done; const g = gaps(c);
+      if (step === 0) {   // check the address with the recipient's server before the very first email
+        const v = await verifyLead(lead, mb.email);
+        if (v === "invalid") { db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id); continue; }
+        if (v === "unknown" || v === "blocked") {
+          const tries = db.prepare("SELECT verify_tries t FROM leads WHERE id=?").get(lead.id).t || 0;
+          if (tries >= 3) db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id);
+          else db.prepare("UPDATE enrollments SET next_at=datetime('now','+6 hours') WHERE id=?").run(e.id);
+          continue;
+        }
+      }
       try {
         const mail = c.segment === "web_pitch" ? await webPitchMail(lead, step, mb) : await writeEmail(c, lead, step, e.first_subject);
         const subject = step === 0 ? mail.subject : `Re: ${e.first_subject}`;

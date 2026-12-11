@@ -386,10 +386,10 @@ app.post("/api/admin/dns-check", auth, wrap(async (req, res) => {
 app.get("/api/admin/bounce-report", auth, wrap(async (req, res) => {
   const { execFile } = await import("node:child_process");
   const out = await new Promise((ok) => execFile("docker", ["exec", "mailserver", "sh", "-c", "grep -ahE 'status=(bounced|deferred)' /var/log/mail/mail.log | tail -n 3000"], { maxBuffer: 8e6, timeout: 20000 }, (e, so) => ok(so || "")));
-  const groups = {}; const byDom = {}; let bounced = 0, deferred = 0; const seen = new Set();
+  const groups = {}; const byDom = {}; let bounced = 0, deferred = 0; const seen = new Set(); const defSeen = new Set(); const defReasons = {};
   for (const line of out.split("\n")) {
     const m = line.match(/to=<([^>]+)>.*status=(bounced|deferred) \((.*)\)\s*$/); if (!m) continue;
-    if (m[2] === "deferred") { deferred++; continue; }
+    if (m[2] === "deferred") { deferred++; const k = m[3].replace(/host \S+ said: /, "").replace(/<[^>]*>/g, "<addr>").replace(/\b[\w.+-]+@[\w.-]+\b/g, "<addr>").replace(/\d{1,3}(\.\d{1,3}){3}/g, "<ip>").replace(/\s+/g, " ").slice(0, 110); if (!defSeen.has(m[1] + k)) { defSeen.add(m[1] + k); defReasons[k] = (defReasons[k] || 0) + 1; } continue; }
     if (seen.has(m[1])) continue; seen.add(m[1]); bounced++;
     const dom = m[1].split("@")[1] || "";
     const kind = /gmail|googlemail/.test(dom) ? "gmail" : /outlook|hotmail|live\.|msn/.test(dom) ? "microsoft" : /yahoo|rediff/.test(dom) ? "yahoo/rediff" : "business domain";
@@ -402,7 +402,14 @@ app.get("/api/admin/bounce-report", auth, wrap(async (req, res) => {
       : "E. Other";
     (groups[cls] ||= { n: 0, samples: [] }).n++; if (groups[cls].samples.length < 4) groups[cls].samples.push(r.slice(0, 220));
   }
-  res.json({ bounced, deferred, groups, byDom });
+  const verify = db.prepare("SELECT COALESCE(verify_status,'not checked') s, COUNT(*) n FROM leads WHERE verify_at > datetime('now','-2 days') GROUP BY 1").all();
+  res.json({ bounced, deferred, groups, byDom, deferredTop: Object.entries(defReasons).sort((a, b) => b[1] - a[1]).slice(0, 8), verify });
+}));
+
+app.post("/api/admin/verify-test", auth, wrap(async (req, res) => {
+  const { verifyEmail } = await import("./verify.js"); const out = {};
+  for (const e of (req.body?.emails || []).slice(0, 5)) if (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e)) out[e] = await verifyEmail(e);
+  res.json(out);
 }));
 
 app.get("/api/settings", auth, (req, res) => res.json({

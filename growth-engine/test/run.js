@@ -270,6 +270,25 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   const f = await o.webPitchMail(db.prepare("SELECT * FROM leads WHERE id=?").get(a), 1, { email: "web@fileconsult.store" }); assert.ok(f.body.includes("Just checking") && f.body.includes("/demo/"));
   ss("monthly_budget_usd", oldB); delete globalThis.__TEST_TRANSPORT__;
   console.log("✓ web pitch campaign: template mode with 0 AI budget, India+company only, demo per lead, follow-up"); }
+// address verification before first send
+{ const o = await import("../src/agents/outreach.js");
+  const sentV = []; globalThis.__TEST_TRANSPORT__ = { sendMail: async (m) => { sentV.push(m.to); return { messageId: m.messageId }; } };
+  globalThis.__VERIFY__ = async (e) => e.startsWith("dead") ? { status: "invalid", note: "550 no such user" } : e.startsWith("grey") ? { status: "unknown", note: "451 try later" } : { status: e.startsWith("any") ? "catch_all" : "ok" };
+  const L = (e) => db.prepare("INSERT INTO leads(email,domain,segment,status,mx_ok,email_type,company,city,country,category) VALUES(?,?,'web_pitch','verified',1,'business',?,?,?,?)").run(e, e.split("@")[1], "Co " + e.split("@")[1], "Pune", "India", "Salon").lastInsertRowid;
+  const dead = L("dead@deadsalon.in"), grey = L("grey@greysalon.in"), good = L("hello@goodsalon.in"), any = L("any@anysalon.in");
+  const camp = db.prepare("SELECT id FROM campaigns WHERE segment='web_pitch' AND status='approved' ORDER BY id DESC").get().id;
+  const box = db.prepare("SELECT id FROM mailboxes WHERE purpose='web_pitch' AND active=1").get().id;
+  for (const id of [dead, grey, good, any]) db.prepare("INSERT OR IGNORE INTO enrollments(lead_id,campaign_id,mailbox_id,next_at) VALUES(?,?,?,datetime('now','-1 minute'))").run(id, camp, box);
+  db.prepare("UPDATE mailboxes SET daily_cap=60, warmup_start='2026-01-01' WHERE id=?").run(box);
+  const realNow = Date.now; const d0 = new Date("2026-12-11T08:00:00Z").getTime(); Date.now = () => d0;
+  try { for (let i = 0; i < 4; i++) await o.sendDue(); } finally { Date.now = realNow; }
+  assert.ok(sentV.includes("hello@goodsalon.in") && sentV.includes("any@anysalon.in"), "ok + catch-all get mail");
+  assert.ok(!sentV.includes("dead@deadsalon.in") && !sentV.includes("grey@greysalon.in"), "invalid + unknown do not get mail");
+  assert.equal(db.prepare("SELECT status FROM leads WHERE id=?").get(dead).status, "invalid");
+  assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(dead).state, "stopped");
+  assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(grey).state, "active", "unknown is retried later");
+  delete globalThis.__VERIFY__; delete globalThis.__TEST_TRANSPORT__;
+  console.log("✓ verify before send: invalid stopped, unknown retried later, ok/catch-all sent"); }
 console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
 srv.close();
 console.log("✓ public domain: landing, dashboard hidden, one-click unsubscribe");
