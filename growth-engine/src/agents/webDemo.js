@@ -279,7 +279,7 @@ export function pitchEmail(d, url) {
   const subject = `${d.name} - website design`;
   const body = `Hello,
 
-I found ${d.name}${where} on Google Maps and noticed you could use a better website, so I designed a sample homepage for you. You can see it here:
+I came across ${d.name}${where} online and thought a fresh, mobile-friendly website could help you get more enquiries, so I designed a sample homepage for you. You can see it here:
 
 ${url}
 
