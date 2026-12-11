@@ -264,7 +264,7 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   const realNow = Date.now; const d0 = new Date("2026-12-11T08:00:00Z").getTime(); Date.now = () => d0;   // Fri 13:30 IST
   try { o.enrollNew(); await o.sendDue(); } finally { Date.now = realNow; }
   const tos = sentW.map((m) => m.to); assert.ok(tos.includes("info@fitzonepune.in"), "India lead with company gets pitch");
-  assert.ok(!tos.includes("hi@usgym.com") && !tos.includes("x@nocompany.in") && !tos.includes("hr@bigauto.in"), "foreign / no-company / big-company leads skipped");
+  assert.ok(!tos.includes("hi@usgym.com") && !tos.includes("x@nocompany.in"), "foreign / no-company leads skipped"); assert.ok(tos.indexOf("info@fitzonepune.in") < (tos.indexOf("hr@bigauto.in") + 1 || 99), "local first, big last");
   const m1 = sentW.find((m) => m.to === "info@fitzonepune.in"); assert.ok(m1.subject === "FitZone Gym - website design" && m1.text.includes("4,999") && m1.text.includes("8839635379") && m1.from.address === "web@fileconsult.store");
   assert.ok(db.prepare("SELECT 1 FROM demos WHERE lead_id=? AND status='active'").get(a), "demo linked to lead");
   const f = await o.webPitchMail(db.prepare("SELECT * FROM leads WHERE id=?").get(a), 1, { email: "web@fileconsult.store" }); assert.ok(f.body.includes("Just checking") && f.body.includes("/demo/"));

@@ -1,6 +1,6 @@
 // Outreach agent: enrol leads into APPROVED campaigns, write personalised emails with AI,
 // send within warm-up caps and the IST send window, follow up in-thread, stop on bad signals.
-import { db, getSetting, istDay, log } from "../db.js";
+import { db, getSetting, setSetting, istDay, log } from "../db.js";
 import { runAI, parseJSON, budgetLeft } from "../ai.js";
 import { createDemo, demoUrl, pitchEmail, BRAND, PRICE, PHONES } from "./webDemo.js";
 import { sendMail, mailboxCapacity, inSendWindow, notifyOwner } from "../mailer.js";
@@ -113,19 +113,21 @@ const WEB_BIG = /\b(ltd|limited|pvt|private|industr|export|manufactur|corporatio
 export const isLocalBiz = (l) => WEB_LOCAL.test(l.category || "") && !WEB_BIG.test(`${l.category || ""} ${l.company || ""}`);
 function eligibleLeads(c, limit) {
   if (c.segment === "web_pitch") {
-    const seen = new Set();
-    return eligibleLeadsRaw(c, 5000).filter((l) => { const k = String(l.company).toLowerCase().trim(); if (!isLocalBiz(l) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, limit);
+    // Website pitch goes to every India business/professional lead (all lead types): small local businesses first, big companies last.
+    const seen = new Set(); const rank = (l) => (isLocalBiz(l) ? 0 : WEB_BIG.test(`${l.category || ""} ${l.company || ""}`) ? 2 : 1);
+    return eligibleLeadsRaw(c, 40000).filter((l) => { const k = String(l.company).toLowerCase().trim(); if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((a, b) => rank(a) - rank(b) || a.id - b.id).slice(0, limit);
   }
   return eligibleLeadsRaw(c, limit);
 }
 function eligibleLeadsRaw(c, limit) {
   return db.prepare(`SELECT l.* FROM leads l
-    WHERE l.segment=? AND l.status='verified' AND l.mx_ok=1 AND l.email_type IN ('business','role')
+    WHERE (l.segment=? OR ?='web_pitch') AND l.status='verified' AND l.mx_ok=1 AND l.email_type IN ('business','role')
       AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.email=l.email)
       ${c.segment === "web_pitch" ? "AND l.company IS NOT NULL AND length(trim(l.company)) BETWEEN 3 AND 80 AND (l.country IS NULL OR l.country LIKE '%India%')" : ""}
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND (e.state='active' OR e.created_at > datetime('now', ?)))
       AND NOT EXISTS (SELECT 1 FROM leads l2 JOIN enrollments e2 ON e2.lead_id=l2.id WHERE l2.domain=l.domain AND e2.state='active')
-    ORDER BY COALESCE(l.score,5) DESC, l.id ASC LIMIT ?`).all(c.segment, `-${RECONTACT_DAYS} days`, limit);
+    ORDER BY COALESCE(l.score,5) DESC, l.id ASC LIMIT ?`).all(c.segment, c.segment, `-${RECONTACT_DAYS} days`, limit);
 }
 
 function pickMailbox(purpose) {
@@ -138,9 +140,11 @@ export function enrollNew() {
   let total = 0;
   for (const c of db.prepare("SELECT * FROM campaigns WHERE status='approved'").all()) {
     const today = db.prepare("SELECT COUNT(*) n FROM enrollments WHERE campaign_id=? AND substr(created_at,1,10)=?").get(c.id, istDay()).n;
-    const room = c.daily_new - today; if (room <= 0) continue;
-    const boxes = db.prepare("SELECT id FROM mailboxes WHERE active=1 AND purpose=?").all(c.segment);
+    const boxes = db.prepare("SELECT * FROM mailboxes WHERE active=1 AND purpose=?").all(c.segment);
     if (!boxes.length) continue;
+    // never enrol more new people in a day than the mailboxes may send today (warm-up aware)
+    const capToday = boxes.reduce((n, b) => n + mailboxCapacity(b).allowed, 0);
+    const room = Math.min(c.daily_new, capToday) - today; if (room <= 0) continue;
     const seenDomains = new Set();
     for (const l of eligibleLeads(c, room * 2)) {
       if (seenDomains.has(l.domain)) continue; seenDomains.add(l.domain);
@@ -211,7 +215,7 @@ export async function sendDue() {
         if (/BudgetExceeded|budget|No active/i.test(err.message) || err.constructor?.name === "BudgetExceeded") return sent;
         break; // try this mailbox again next tick
       }
-      await new Promise((r) => setTimeout(r, globalThis.__TEST_TRANSPORT__ ? 0 : 20000 + Math.random() * 40000));
+      await new Promise((r) => setTimeout(r, globalThis.__TEST_TRANSPORT__ ? 0 : 4000 + Math.random() * 6000));
     }
   }
   if (sent) log("outreach", `Sent ${sent} email(s)`);
@@ -223,4 +227,9 @@ export async function outreachTick() {
   const enrolled = enrollNew();
   if (enrolled) log("outreach", `Enrolled ${enrolled} new lead(s) into approved campaigns`);
   return sendDue();
+}
+
+if (getSetting("mig_free_paused_web") !== "1") {
+  const n = db.prepare("DELETE FROM enrollments WHERE step_done=0 AND state='active' AND campaign_id IN (SELECT id FROM campaigns WHERE segment='web_pitch' AND status='paused')").run().changes;
+  setSetting("mig_free_paused_web", "1"); if (n) log("outreach", `Freed ${n} never-contacted leads from paused website campaigns`);
 }

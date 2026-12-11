@@ -242,7 +242,8 @@ app.post("/internal/mailboxes", wrap(async (req, res) => {
   if (!local || req.get("x-internal-token") !== getSetting("internal_token")) return res.status(403).json({ error: "forbidden" });
   const existing = db.prepare("SELECT id FROM mailboxes WHERE email=?").get(String(req.body.email).toLowerCase());
   if (existing) { db.prepare("UPDATE mailboxes SET pass_enc=?, from_name=?, purpose=? WHERE id=?").run(encrypt(req.body.password), req.body.from_name, req.body.purpose, existing.id); return res.json({ id: existing.id, updated: true }); }
-  res.json({ id: addMailbox(req.body || {}) });
+  const id = addMailbox(req.body || {}); if (req.body.active === 0) db.prepare("UPDATE mailboxes SET active=0 WHERE id=?").run(id);
+  res.json({ id });
 }));
 app.put("/api/mailboxes/:id", auth, (req, res) => {
   const m = db.prepare("SELECT * FROM mailboxes WHERE id=?").get(+req.params.id); if (!m) return res.status(404).json({ error: "Not found" });
@@ -278,7 +279,7 @@ app.put("/api/campaigns/:id", auth, (req, res) => {
   const changed = ["offer", "cta", "language", "step_gaps", "segment"].some((k) => b[k] !== undefined && b[k] !== c[k]);
   db.prepare("UPDATE campaigns SET name=?, offer=?, cta=?, language=?, step_gaps=?, segment=?, daily_new=?, status=?, samples=? WHERE id=?")
     .run(b.name ?? c.name, b.offer ?? c.offer, b.cta ?? c.cta, b.language ?? c.language, b.step_gaps ?? c.step_gaps, SEGMENTS.includes(b.segment) ? b.segment : c.segment,
-      b.daily_new ? Math.min(200, +b.daily_new) : c.daily_new, changed ? "draft" : c.status, changed ? null : c.samples, c.id);
+      b.daily_new ? Math.min(2000, +b.daily_new) : c.daily_new, changed ? "draft" : c.status, changed ? null : c.samples, c.id);
   res.json({ ok: true, backToDraft: changed });
 });
 app.post("/api/campaigns/suggest", auth, wrap(async (req, res) => {
@@ -352,6 +353,34 @@ app.post("/api/admin/update", auth, (req, res) => {
   log("admin", "Self-update started"); res.json({ ok: true });
 });
 app.get("/api/admin/update-log", auth, (req, res) => res.type("text/plain").send(fs.existsSync(UPDATE_LOG) ? fs.readFileSync(UPDATE_LOG, "utf8").slice(-6000) : "(no log)"));
+
+// Extra sending domains for website pitch (owner only; fixed allow-list; runs the server script, no console needed).
+const SEND_DOMAINS = ["fileconsult.store", "taxguruji.cloud", "gethowwise.com", "comparekite.com", "everwellguide.org", "pannapdf.in"];
+const MB_LOG = path.join(process.env.DATA_DIR || path.join(__dirname, "..", "data"), "mailboxes.log");
+app.post("/api/admin/add-mailboxes", auth, (req, res) => {
+  const domains = (req.body?.domains || []).filter((d) => SEND_DOMAINS.includes(d)); const n = Math.min(5, Math.max(1, +req.body?.count || 3));
+  if (!domains.length) return res.status(400).json({ error: "No allowed domain" });
+  const out = fs.openSync(MB_LOG, "w");
+  spawn("bash", [path.join(__dirname, "..", "deploy", "add-mailboxes.sh"), String(n), ...domains], { detached: true, stdio: ["ignore", out, out] }).unref();
+  log("admin", `Adding ${n} web-pitch mailboxes on ${domains.join(", ")}`); res.json({ ok: true });
+});
+app.get("/api/admin/mailboxes-log", auth, (req, res) => res.type("text/plain").send(fs.existsSync(MB_LOG) ? fs.readFileSync(MB_LOG, "utf8").slice(-4000) : "(no log)"));
+app.get("/api/admin/dkim/:domain", auth, (req, res) => {
+  if (!SEND_DOMAINS.includes(req.params.domain)) return res.status(400).json({ error: "bad domain" });
+  const f = path.join(process.env.DATA_DIR || path.join(__dirname, "..", "data"), `dkim-${req.params.domain}.txt`);
+  res.json({ domain: req.params.domain, dkim: fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim() : null });
+});
+app.post("/api/admin/dns-check", auth, wrap(async (req, res) => {
+  const dns = await import("node:dns/promises"); const out = {};
+  for (const d of (req.body?.domains || []).filter((x) => SEND_DOMAINS.includes(x))) {
+    const txt = async (n) => (await dns.resolveTxt(n).catch(() => [])).map((a) => a.join(""));
+    const f = path.join(process.env.DATA_DIR || path.join(__dirname, "..", "data"), `dkim-${d}.txt`); const want = fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim().replace(/\s+/g, "") : null;
+    const dk = (await txt(`mail._domainkey.${d}`))[0] || "";
+    out[d] = { mx: (await dns.resolveMx(d).catch(() => [])).map((m) => m.exchange).join(","), spf: (await txt(d)).find((t) => t.startsWith("v=spf1")) || null,
+      dmarc: (await txt(`_dmarc.${d}`))[0] || null, dkim: want ? dk.replace(/\s+/g, "") === want : (dk ? "present" : false) };
+  }
+  res.json(out);
+}));
 
 app.get("/api/settings", auth, (req, res) => res.json({
   monthly_budget_usd: +getSetting("monthly_budget_usd"), tick_minutes: +getSetting("tick_minutes"),
