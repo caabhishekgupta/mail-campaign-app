@@ -282,13 +282,14 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   db.prepare("UPDATE mailboxes SET daily_cap=60, warmup_start='2026-01-01' WHERE id=?").run(box);
   const realNow = Date.now; const d0 = new Date("2026-12-11T08:00:00Z").getTime(); Date.now = () => d0;
   try { for (let i = 0; i < 4; i++) await o.sendDue(); } finally { Date.now = realNow; }
-  assert.ok(sentV.includes("hello@goodsalon.in") && sentV.includes("any@anysalon.in"), "ok + catch-all get mail");
+  assert.ok(sentV.includes("hello@goodsalon.in") && !sentV.includes("any@anysalon.in"), "strict: only ok gets mail, catch-all skipped");
+  assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(any).state, "stopped");
   assert.ok(!sentV.includes("dead@deadsalon.in") && !sentV.includes("grey@greysalon.in"), "invalid + unknown do not get mail");
   assert.equal(db.prepare("SELECT status FROM leads WHERE id=?").get(dead).status, "invalid");
   assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(dead).state, "stopped");
   assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(grey).state, "active", "unknown is retried later");
   delete globalThis.__VERIFY__; delete globalThis.__TEST_TRANSPORT__;
-  console.log("✓ verify before send: invalid stopped, unknown retried later, ok/catch-all sent"); }
+  console.log("✓ verify before send: invalid stopped, unknown retried later, catch-all skipped (strict), ok sent"); }
 console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
 // studio website on go.fileconsult.store
 { const { default: h } = await import("node:http");
