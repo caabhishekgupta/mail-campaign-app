@@ -171,8 +171,14 @@ export async function guardCampaigns() {
       }
     }
     let reason = null;
-    if ((s.sent || 0) >= 50 && s.bounced / s.sent > 0.02) reason = `Bounce rate ${(100 * s.bounced / s.sent).toFixed(1)}% > 2%`;
-    else if ((s.sent || 0) >= 50 && unsub / s.sent > 0.02) reason = `Unsubscribe/angry replies ${(100 * unsub / s.sent).toFixed(1)}% > 2%`;
+    const bounceGuard = getSetting("bounce_guard", "1") !== "0";   // owner can switch the bounce auto-pause off in Settings
+    if (bounceGuard && (s.sent || 0) >= 50 && s.bounced / s.sent > 0.02) reason = `Bounce rate ${(100 * s.bounced / s.sent).toFixed(1)}% > 2%`;
+    else if (!bounceGuard && (s.sent || 0) >= 50 && s.bounced / s.sent > 0.05 && getSetting("bounce_warn_" + c.id) !== istDay()) {
+      setSetting("bounce_warn_" + c.id, istDay());   // guard is off: no pause, one information alert a day
+      log("outreach", `Campaign "${c.name}": bounce ${(100 * s.bounced / s.sent).toFixed(1)}% (auto-pause is OFF, campaign keeps running)`, "warn");
+      await notifyOwner(`Info: ${c.name} bounce rate is ${(100 * s.bounced / s.sent).toFixed(1)}%. Auto-pause is off, so the campaign keeps running.`);
+    }
+    if (reason) {} else if ((s.sent || 0) >= 50 && unsub / s.sent > 0.02) reason = `Unsubscribe/angry replies ${(100 * unsub / s.sent).toFixed(1)}% > 2%`;
     if (reason) {
       db.prepare("UPDATE campaigns SET status='paused', paused_reason=? WHERE id=?").run(reason, c.id);
       log("outreach", `Campaign "${c.name}" auto-paused: ${reason}`, "warn");

@@ -441,7 +441,7 @@ app.get("/api/settings", auth, (req, res) => res.json({
   parallel_workers: +getSetting("parallel_workers", "1"), unlimited_mode: getSetting("unlimited_mode", "0") === "1",
   anthropic_search_tool: getSetting("anthropic_search_tool"), pricing: getJSON("pricing", {}),
   send_window: getSetting("send_window"), send_days: getSetting("send_days"), sender_address: getSetting("sender_address"), public_base_url: getSetting("public_base_url"),
-  notify_whatsapp_phone: getSetting("notify_whatsapp_phone") || "", notify_email: getSetting("notify_email") || "", callmebot_key_set: !!getSetting("callmebot_key_enc"),
+  notify_whatsapp_phone: getSetting("notify_whatsapp_phone") || "", notify_email: getSetting("notify_email") || "", bounce_guard: getSetting("bounce_guard", "1") !== "0", verify_strict: getSetting("verify_strict", "1") !== "0", callmebot_key_set: !!getSetting("callmebot_key_enc"),
 }));
 app.post("/api/settings", auth, (req, res) => {
   const b = req.body || {};
@@ -452,6 +452,8 @@ app.post("/api/settings", auth, (req, res) => {
   if (b.anthropic_search_tool) setSetting("anthropic_search_tool", b.anthropic_search_tool);
   if (b.pricing && typeof b.pricing === "object") setJSON("pricing", b.pricing);
   for (const k of ["send_window", "send_days", "sender_address", "public_base_url", "notify_whatsapp_phone", "notify_email"]) if (b[k] !== undefined) setSetting(k, String(b[k]).trim());
+  if (b.bounce_guard !== undefined) { setSetting("bounce_guard", b.bounce_guard ? "1" : "0"); log("settings", `Bounce auto-pause switched ${b.bounce_guard ? "ON" : "OFF"} by owner`, "warn"); }
+  if (b.verify_strict !== undefined) setSetting("verify_strict", b.verify_strict ? "1" : "0");
   if (b.callmebot_key) setSetting("callmebot_key_enc", encrypt(String(b.callmebot_key).trim()));
   log("settings", "Settings updated"); res.json({ ok: true });
 });
