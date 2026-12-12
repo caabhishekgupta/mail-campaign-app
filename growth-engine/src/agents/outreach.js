@@ -200,6 +200,9 @@ export async function sendDue() {
       if (step === 0) {   // check the address with the recipient's server before the very first email
         const v = await verifyLead(lead, mb.email);
         if (v === "invalid") { db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id); continue; }
+        // Strict mode (default on): a catch-all server accepts every address at RCPT time and bounces later,
+        // so only addresses the server positively confirmed ("ok") get a first email.
+        if (v === "catch_all" && getSetting("verify_strict") !== "0") { db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id); continue; }
         if (v === "unknown" || v === "blocked") {
           const tries = db.prepare("SELECT verify_tries t FROM leads WHERE id=?").get(lead.id).t || 0;
           if (tries >= 3) db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(e.id);
