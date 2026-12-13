@@ -188,83 +188,179 @@ export function expireDemos() {
 }
 
 // ---------- page ----------
+// Stock photos per theme (Unsplash License: free to use, no attribution required; credited in the footer anyway).
+// Shown only as clearly labelled sample photos; the business's real photos replace them on the live site.
+const PHOTOS = {
+  dental: ["1629909613654-28e377c37b09", "1598256989800-fe5f95da9787", "1606811971618-4486d14f3f99", "1762625570087-6d98fca29531", "1593022356769-11f762e25ed9"],
+  clinic: ["1519494026892-80bbd2d6fd0d", "1758691462863-9e1b8a863140", "1576091160550-2173dba999ef", "1762625570087-6d98fca29531", "1505751172876-fa1923c5c528"],
+  salon: ["1633681926022-84c23e8cb2d6", "1634449571010-02389ed0f9b0", "1580618672591-eb180b1a973f", "1616394584738-fc6e612e71b9", "1596462502278-27bfdc403348"],
+  food: ["1587574293340-e0011c4e8ecf", "1767114915989-c6ab3c8fc42e", "1781332146555-5507a0fc9bc9", "1582228096960-7f5d2ec4aa8e", "1537047902294-62a40c20a6ae"],
+  fitness: ["1534438327276-14e5300c3a48", "1571902943202-507ec2618e8f", "1517836357463-d25dfeac3438", "1761839258420-5c3e2f2e2a74", "1637430308606-86576d8fef3c"],
+  education: ["1509062522246-3755977927d7", "1580582932707-520aed937b7b", "1577896851231-70ef18881754", "1503676260728-1c00da094a0b", "1758270704262-ecc82b23dc37"],
+  professional: ["1497366811353-6870744d04b2", "1556761175-4b46a572b786", "1559136555-9303baea8ebd", "1497366754035-f200968a6e72", "1600880292203-757bb62b4baf"],
+  realestate: ["1613490493576-7fde63acd811", "1580587771525-78b9dba3b914", "1758565811176-ccd94357a844", "1758565810954-7c97ad680715", "1721815693498-cc28507c0ba2"],
+  auto: ["1727893119356-1702fe921cf9", "1625047509248-ec889cbff17f", "1615906655593-ad0386982a0f", "1492144534655-ae79c964c9d7", "1767681092416-bccf9410bda4"],
+  retail: ["1441986300917-64674bd600d8", "1441984904996-e0b6ba687e04", "1771033834141-023d630b3965", "1578916171728-46686eac8d58", "1556740738-b6a63e27c4df"],
+  generic: ["1556740758-90de374c12ad", "1768180316485-2c7306ab38ff", "1553877522-43269d4ea984", "1600880292203-757bb62b4baf", "1767973821330-f24f3dbc0ef0"],
+};
+export const photoUrl = (id, w = 1200) => `https://images.unsplash.com/photo-${id}?w=${w}&q=70&auto=format&fit=crop`;
+export const photosFor = (key) => PHOTOS[key] || PHOTOS.generic;
+const firstPhone = () => String(PHONES()).split(",")[0].replace(/\D/g, "");
+
 export function renderDemo(d, { preview = false } = {}) {
   const t = THEMES.find((x) => x.key === d.theme) || GENERIC;
   const c = JSON.parse(d.content || "{}");
   const tel = telDigits(d.phone);
-  const wa = tel ? `https://wa.me/${tel}?text=${encodeURIComponent("Hi " + d.name + ", I saw your website.")}` : "";
+  const waBase = tel ? `https://wa.me/${tel}?text=` : "";
+  const wa = tel ? waBase + encodeURIComponent("Hi " + d.name + ", I saw your website.") : "";
   const hours = String(d.hours || "").split(/\s*\|\s*|\n/).filter(Boolean);
   const brand = esc(BRAND());
   const initials = esc(d.name.replace(/[^A-Za-zऀ-ॿ ]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "★");
+  const ph = photosFor(t.key);
+  const ours = firstPhone(); const oursWa = ours ? `https://wa.me/91${ours.slice(-10)}?text=${encodeURIComponent(`Hi, I saw the sample website for ${d.name}. I want this website.`)}` : "";
+  const city = esc(d.city || "");
+  const cta = esc(c.cta || (tel ? "Call Now" : "Contact Us"));
+  const services = c.services || [];
+  const feats = ["Custom design for your business", ".in / .com domain for 1 year", "Fast hosting for 1 year + SSL (https)", "Works perfectly on mobile", "Call & WhatsApp buttons", "Google Map & directions", "Enquiry form to your WhatsApp / email", "Your logo, photos & services", "Basic Google SEO setup"];
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive"><title>${esc(c.seo_title || d.name)} — sample design</title>
-<meta name="description" content="${esc(c.seo_description || "")}">
+<meta name="description" content="${esc(c.seo_description || "")}"><meta name="theme-color" content="${t.color}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="${photoUrl(ph[0], 1600)}">
 <style>
-:root{--c:${t.color};--a:${t.accent}}*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;background:#fff}
-a{color:inherit}.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-.sample{background:#fef3c7;color:#78350f;font-size:13.5px;padding:8px 0;border-bottom:1px solid #fcd34d;position:sticky;top:0;z-index:20}
+:root{--c:${t.color};--a:${t.accent};--ink:#0b1220;--mut:#5b6478;--line:#e6e9f0}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font:16px/1.65 'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#fff;-webkit-font-smoothing:antialiased}
+a{color:inherit}img{display:block;max-width:100%}.wrap{max-width:1160px;margin:0 auto;padding:0 22px}
+.sample{background:#fef3c7;color:#78350f;font-size:13px;padding:7px 0;border-bottom:1px solid #fcd34d;position:relative;z-index:60}
 .sample .wrap{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.sample b{color:#451a03}
-.sample button{background:none;border:1px solid #b45309;color:#78350f;border-radius:6px;padding:3px 10px;font-size:12.5px;cursor:pointer}
-nav{display:flex;align-items:center;justify-content:space-between;padding:16px 0}.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px}
-.mark{width:40px;height:40px;border-radius:10px;background:var(--c);color:#fff;display:grid;place-items:center;font-size:15px;letter-spacing:.5px}
-.gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.ph{aspect-ratio:4/3;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;font-weight:600;background:linear-gradient(135deg,var(--c),var(--a))}
-.ph1,.ph4{background:linear-gradient(200deg,color-mix(in srgb,var(--c) 70%,#000),var(--c))}.ph2,.ph5{background:linear-gradient(320deg,var(--a),color-mix(in srgb,var(--c) 60%,#fff));color:#0f172a}.ph div{opacity:.85}
-.note{color:#64748b;font-size:13.5px;margin-top:12px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px;align-items:start}
-.form{display:grid;gap:10px}.form input,.form textarea{font:inherit;padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff}iframe{width:100%;height:340px;border:0;border-radius:14px;background:#e2e8f0}
-nav .links a{margin-left:18px;text-decoration:none;color:#334155;font-size:15px}@media(max-width:640px){nav .links{display:none}}
-.hero{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 55%,#000));color:#fff;position:relative;overflow:hidden}
-.hero .wrap{padding:72px 20px 80px;position:relative;z-index:1}.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:0 0 14px;max-width:760px}
-.hero p{font-size:clamp(16px,2vw,20px);opacity:.92;max-width:640px;margin:0 0 28px}
-.hero .deco{position:absolute;right:-60px;top:-40px;opacity:.12;color:var(--a)}
-.btn{display:inline-flex;align-items:center;gap:8px;background:var(--a);color:#0f172a;font-weight:700;padding:13px 22px;border-radius:10px;text-decoration:none;border:0;font-size:16px;cursor:pointer;margin:0 10px 10px 0}
-.btn.ghost{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7)}
-section{padding:64px 0}h2{font-size:30px;margin:0 0 8px}.sub{color:#64748b;margin:0 0 32px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
-.card{border:1px solid #e2e8f0;border-radius:14px;padding:22px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.card .ic{width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c);display:grid;place-items:center;margin-bottom:12px}
-.card h3{margin:0 0 6px;font-size:18px}.card p{margin:0;color:#475569;font-size:15px}
-.alt{background:#f8fafc}.why{display:flex;gap:14px;flex-wrap:wrap}.why div{flex:1 1 220px;background:#fff;border-left:4px solid var(--c);padding:16px 18px;border-radius:8px;font-weight:600}
-.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}.info .card{line-height:1.7}
-.rating{display:inline-block;background:rgba(255,255,255,.15);padding:4px 12px;border-radius:99px;font-size:14px;margin-bottom:16px}
-footer{background:#0f172a;color:#cbd5e1;padding:30px 0;font-size:14px}footer a{color:#fff}
-.float{position:fixed;right:18px;bottom:18px;background:#16a34a;color:#fff;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:15}
-.offer{background:#0f172a;color:#fff;border-radius:16px;padding:28px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between}
-.offer h3{margin:0 0 4px;font-size:22px}.offer p{margin:0;color:#cbd5e1}.offer .btn{margin:0}
-dialog{border:0;border-radius:14px;padding:26px;max-width:420px}dialog::backdrop{background:rgba(0,0,0,.5)}
-</style></head><body>
-<div class="sample"><div class="wrap"><span>🛈 <b>Free sample design</b> made by ${brand} for <b>${esc(d.name)}</b> — this is <b>not</b> the business's official website.</span>
+.sample button{background:none;border:1px solid #b45309;color:#78350f;border-radius:6px;padding:2px 10px;font-size:12px;cursor:pointer}
+.nav{position:sticky;top:0;z-index:50;backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);background:rgba(255,255,255,.78);border-bottom:1px solid rgba(15,23,42,.06)}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:68px}.logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:18px;letter-spacing:-.2px}
+.mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--c),var(--a));color:#fff;display:grid;place-items:center;font-size:15px;box-shadow:0 6px 16px color-mix(in srgb,var(--c) 35%,transparent)}
+.links{display:flex;align-items:center;gap:26px}.links a{text-decoration:none;color:#334155;font-size:15px;font-weight:500}.links a:hover{color:var(--c)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;font-weight:700;font-size:15px;text-decoration:none;border:0;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.pill:hover{transform:translateY(-2px)}.p-main{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 70%,var(--a)));color:#fff;box-shadow:0 10px 24px color-mix(in srgb,var(--c) 35%,transparent)}
+.p-wa{background:#16a34a;color:#fff;box-shadow:0 10px 24px rgba(22,163,74,.3)}.p-ghost{background:rgba(255,255,255,.12);color:#fff;border:1.5px solid rgba(255,255,255,.55);backdrop-filter:blur(6px)}
+@media(max-width:860px){.links a{display:none}}
+.hero{position:relative;min-height:88vh;display:flex;align-items:center;color:#fff;overflow:hidden;isolation:isolate}
+.hero .bg{position:absolute;inset:0;z-index:-3;background:url('${photoUrl(ph[0], 1600)}') center/cover;animation:kb 22s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1.04)}to{transform:scale(1.16) translate(-1.5%,-1%)}}
+.hero:before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(105deg,rgba(6,10,22,.92) 0%,rgba(6,10,22,.75) 42%,color-mix(in srgb,var(--c) 45%,transparent) 100%)}
+.blob{position:absolute;z-index:-1;border-radius:50%;filter:blur(60px);opacity:.55;animation:fl 12s ease-in-out infinite alternate}
+.b1{width:420px;height:420px;background:var(--a);right:-80px;top:-60px}.b2{width:320px;height:320px;background:var(--c);left:30%;bottom:-120px;animation-delay:-4s}
+@keyframes fl{to{transform:translate(-40px,30px) scale(1.12)}}
+.hero .wrap{display:grid;grid-template-columns:1.25fr .9fr;gap:46px;align-items:center;padding-top:70px;padding-bottom:90px}
+@media(max-width:920px){.hero .wrap{grid-template-columns:1fr}.qcard{display:none}}
+.chip{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);padding:6px 14px;border-radius:999px;font-size:13.5px;font-weight:600;backdrop-filter:blur(8px)}
+.chip i{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:pu 2s infinite}@keyframes pu{70%{box-shadow:0 0 0 10px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.hero h1{font-size:clamp(36px,5.6vw,66px);line-height:1.04;letter-spacing:-1.6px;margin:20px 0 18px;font-weight:800}
+.grad{background:linear-gradient(90deg,#fff,var(--a),#fff);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 6s linear infinite}@keyframes sh{to{background-position:200% center}}
+.hero p.lead{font-size:clamp(16px,1.9vw,20px);color:rgba(255,255,255,.86);max-width:600px;margin:0 0 30px}
+.ctas{display:flex;flex-wrap:wrap;gap:12px}.ctas .pill{padding:14px 24px;font-size:16px}
+.qcard{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:22px;padding:26px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 30px 60px rgba(0,0,0,.35)}
+.qcard h3{margin:0 0 4px;font-size:19px}.qcard .s{color:rgba(255,255,255,.75);font-size:14px;margin:0 0 16px}
+.qcard input,.qcard select{width:100%;font:inherit;font-size:14.5px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;margin-bottom:10px}
+.qcard input::placeholder{color:rgba(255,255,255,.6)}.qcard .pill{width:100%;justify-content:center}
+.trust{position:relative;z-index:2;margin-top:-46px}.trust .wrap>div{background:#fff;border-radius:20px;box-shadow:0 24px 60px rgba(15,23,42,.12);display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden}
+.trust .t{padding:22px 24px;border-right:1px solid var(--line)}.trust .t:last-child{border:0}.trust b{display:block;font-size:17px}.trust span{color:var(--mut);font-size:13.5px}
+@media(max-width:820px){.trust .wrap>div{grid-template-columns:1fr 1fr}.trust .t:nth-child(2){border-right:0}.trust .t:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+section{padding:92px 0}.eyebrow{display:inline-block;color:var(--c);font-weight:700;font-size:13px;letter-spacing:1.6px;text-transform:uppercase;margin-bottom:10px}
+h2{font-size:clamp(28px,3.6vw,42px);line-height:1.12;letter-spacing:-.8px;margin:0 0 12px;font-weight:800}.sub{color:var(--mut);font-size:17px;margin:0 0 42px;max-width:640px}
+.svc{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px}
+.card{position:relative;border:1px solid var(--line);border-radius:20px;padding:26px;background:#fff;transition:transform .3s,box-shadow .3s,border-color .3s;overflow:hidden}
+.card:hover{transform:translateY(-6px);box-shadow:0 22px 44px rgba(15,23,42,.1);border-color:color-mix(in srgb,var(--c) 30%,#fff)}
+.card:after{content:"";position:absolute;inset:auto -40% -60% auto;width:180px;height:180px;border-radius:50%;background:radial-gradient(var(--a),transparent 70%);opacity:0;transition:opacity .3s}.card:hover:after{opacity:.35}
+.ic{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--c),var(--a));color:#fff;display:grid;place-items:center;margin-bottom:16px;box-shadow:0 10px 20px color-mix(in srgb,var(--c) 30%,transparent)}
+.card h3{margin:0 0 6px;font-size:18.5px}.card p{margin:0 0 14px;color:var(--mut);font-size:15px}.card a.mini{font-weight:700;font-size:14px;color:var(--c);text-decoration:none}
+.soft{background:linear-gradient(180deg,#f7f8fc,#fff)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}@media(max-width:860px){.split{grid-template-columns:1fr}}
+.shot{position:relative;border-radius:26px;overflow:hidden;box-shadow:0 30px 70px rgba(15,23,42,.18);aspect-ratio:4/3.4}.shot img{width:100%;height:100%;object-fit:cover}
+.badge{position:absolute;left:18px;bottom:18px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-radius:16px;padding:12px 16px;font-weight:700;font-size:14px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.badge span{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--c),var(--a));color:#fff;display:grid;place-items:center}
+.checks{display:grid;gap:12px;margin:26px 0 0;padding:0;list-style:none}.checks li{display:flex;gap:12px;align-items:flex-start;font-weight:600}
+.checks li:before{content:"✓";flex:0 0 26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);display:grid;place-items:center;font-size:14px}
+.gal{display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:230px 230px;gap:16px}.gal figure{margin:0;border-radius:20px;overflow:hidden;position:relative}
+.gal figure:first-child{grid-row:span 2}.gal img{width:100%;height:100%;object-fit:cover;transition:transform .7s}.gal figure:hover img{transform:scale(1.08)}
+.gal figure:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(0,0,0,.35))}
+@media(max-width:760px){.gal{grid-template-columns:1fr 1fr;grid-template-rows:180px 180px 180px}.gal figure:first-child{grid-column:span 2;grid-row:auto}}
+.note{color:var(--mut);font-size:13.5px;margin-top:14px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:s}@media(max-width:760px){.steps{grid-template-columns:1fr}}
+.step{background:#0b1220;color:#fff;border-radius:20px;padding:28px;position:relative;overflow:hidden}.step:before{counter-increment:s;content:"0" counter(s);font-size:44px;font-weight:800;color:var(--a);opacity:.9;display:block;line-height:1;margin-bottom:12px}
+.step h3{margin:0 0 6px}.step p{margin:0;color:#aab3c5;font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:stretch}@media(max-width:860px){.two{grid-template-columns:1fr}}
+.form{display:grid;gap:12px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:28px;box-shadow:0 20px 50px rgba(15,23,42,.06)}
+.form input,.form textarea{font:inherit;padding:13px 15px;border:1px solid #d7dce6;border-radius:12px;background:#fbfcfe}
+iframe{width:100%;height:100%;min-height:360px;border:0;border-radius:22px;background:#e2e8f0}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}.info .card{line-height:1.75}
+.offer{background:radial-gradient(1200px 400px at 10% 0%,color-mix(in srgb,var(--c) 55%,#0b1220),#0b1220 60%);color:#fff;border-radius:30px;padding:48px;position:relative;overflow:hidden}
+.offer .grid{display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center}@media(max-width:860px){.offer .grid{grid-template-columns:1fr}.offer{padding:30px}}
+.offer h2{color:#fff}.price{font-size:clamp(44px,6vw,64px);font-weight:800;letter-spacing:-2px;line-height:1;margin:8px 0 6px}.price small{font-size:17px;font-weight:600;color:#aab3c5;letter-spacing:0}
+.offer ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}@media(max-width:560px){.offer ul{grid-template-columns:1fr}}
+.offer li{display:flex;gap:10px;font-size:15px;color:#dbe2ef}.offer li:before{content:"✓";color:var(--a);font-weight:800}
+.offer .tag{display:inline-block;background:rgba(34,197,94,.15);color:#86efac;border:1px solid rgba(34,197,94,.35);padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700}
+footer{background:#070b16;color:#9aa4b8;padding:36px 0 90px;font-size:13.5px}footer a{color:#fff}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:55;display:flex;gap:8px;background:rgba(11,18,32,.88);backdrop-filter:blur(14px);padding:8px;border-radius:999px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.dock a,.dock button{display:flex;align-items:center;gap:7px;padding:10px 16px;border-radius:999px;color:#fff;text-decoration:none;font-weight:700;font-size:14px;border:0;cursor:pointer;font-family:inherit}
+.dock .d1{background:var(--c)}.dock .d2{background:#16a34a}.dock .d3{background:#fff;color:#0b1220}
+@media(max-width:420px){.dock a,.dock button{padding:10px 12px;font-size:13px}}
+.js .rv{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}.js .rv.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .rv{opacity:1;transform:none}}
+</style><script>document.documentElement.classList.add('js')</script></head><body>
+<div class="sample"><div class="wrap"><span>🛈 <b>Free sample design</b> by ${brand} for <b>${esc(d.name)}</b> — <b>not</b> the business's official website. Photos are sample photos.</span>
 ${preview ? "" : `<form method="post" action="/demo/${esc(d.token)}/remove" onsubmit="return confirm('Remove this sample page permanently?')"><button>Remove this page</button></form>`}</div></div>
-<div class="wrap"><nav><div class="logo"><div class="mark">${initials}</div>${esc(d.name)}</div>
-<div class="links"><a href="#services">Services</a><a href="#about">About</a><a href="#gallery">Gallery</a><a href="#contact">Contact</a></div></nav></div>
-<header class="hero"><div class="deco">${svg(t.icon, 420)}</div><div class="wrap">
-${d.rating ? `<div class="rating">★ ${Number(d.rating).toFixed(1)}${d.rating_count ? ` · ${Number(d.rating_count)} Google reviews` : " on Google"}</div>` : ""}
-<h1>${esc(c.headline || d.name)}</h1><p>${esc(c.subheadline || "")}</p>
-${tel ? `<a class="btn" href="tel:+${tel}">📞 ${esc(c.cta || "Call Now")}</a>` : `<a class="btn" href="#contact">${esc(c.cta || "Contact Us")}</a>`}
-${wa ? `<a class="btn ghost" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+<div class="nav"><div class="wrap"><div class="logo"><div class="mark">${initials}</div>${esc(d.name)}</div>
+<div class="links"><a href="#services">Services</a><a href="#about">About</a><a href="#gallery">Gallery</a><a href="#contact">Contact</a>
+${tel ? `<a class="pill p-main" style="display:inline-flex" href="tel:+${tel}">📞 Call Now</a>` : `<a class="pill p-main" style="display:inline-flex" href="#contact">Contact</a>`}</div></div></div>
+<header class="hero"><div class="bg" role="img" aria-label="Sample photo"></div><div class="blob b1"></div><div class="blob b2"></div><div class="wrap">
+<div class="rv"><span class="chip"><i></i>${d.rating ? `★ ${Number(d.rating).toFixed(1)}${d.rating_count ? ` · ${Number(d.rating_count)} Google reviews` : " on Google"}` : `${esc(t.label)}${city ? ` · ${city}` : ""}`}</span>
+<h1><span class="grad">${esc(c.headline || d.name)}</span></h1><p class="lead">${esc(c.subheadline || "")}</p>
+<div class="ctas">${tel ? `<a class="pill p-main" href="tel:+${tel}">📞 ${cta}</a>` : `<a class="pill p-main" href="#contact">${cta}</a>`}
+${wa ? `<a class="pill p-wa" href="${esc(wa)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}<a class="pill p-ghost" href="#services">Explore services →</a></div></div>
+<div class="qcard rv"><h3>Quick enquiry</h3><p class="s">Tell us what you need — we reply fast${tel ? " on call or WhatsApp" : ""}.</p>
+<input placeholder="Your name" disabled><input placeholder="Mobile number" disabled><select disabled><option>${esc(services[0]?.title || "Select a service")}</option></select>
+<span class="pill p-main">Send enquiry</span><p class="s" style="margin:12px 0 0;font-size:12.5px">On the live website this goes straight to your WhatsApp / email.</p></div>
 </div></header>
-<section id="services"><div class="wrap"><h2>Our Services</h2><p class="sub">What ${esc(d.name)} offers</p><div class="grid">
-${(c.services || []).map((s) => `<div class="card"><div class="ic">${svg(t.icon, 22)}</div><h3>${esc(s.title)}</h3>${s.desc ? `<p>${esc(s.desc)}</p>` : ""}</div>`).join("")}
+<div class="trust"><div class="wrap"><div class="rv">
+<div class="t"><b>${d.rating ? `★ ${Number(d.rating).toFixed(1)} rated` : "Trusted locally"}</b><span>${d.rating ? "on Google" : (city || "by our customers")}</span></div>
+<div class="t"><b>Call & WhatsApp</b><span>Quick replies</span></div>
+<div class="t"><b>${city || "Easy to reach"}</b><span>${d.address ? "Visit us" : "Get directions"}</span></div>
+<div class="t"><b>${hours.length ? "Open today" : "Book online"}</b><span>${hours.length ? esc(clip(hours[0], 40)) : "Any time"}</span></div></div></div></div>
+<section id="services"><div class="wrap"><div class="rv"><span class="eyebrow">What we offer</span><h2>Our Services</h2><p class="sub">Everything ${esc(d.name)} offers, in one place. Tap any service to ask on WhatsApp.</p></div><div class="svc">
+${services.map((s) => `<div class="card rv"><div class="ic">${svg(t.icon, 24)}</div><h3>${esc(s.title)}</h3>${s.desc ? `<p>${esc(s.desc)}</p>` : "<p></p>"}${waBase ? `<a class="mini" href="${esc(waBase + encodeURIComponent(`Hi ${d.name}, I want to know about ${s.title}.`))}" target="_blank" rel="noopener">Enquire →</a>` : `<a class="mini" href="#contact">Enquire →</a>`}</div>`).join("")}
 </div></div></section>
-<section id="about" class="alt"><div class="wrap"><h2>About Us</h2><p style="max-width:760px;font-size:17px">${esc(c.about || "")}</p>
-<div class="why" style="margin-top:26px">${(c.why_us || []).map((w) => `<div>✓ ${esc(w)}</div>`).join("")}</div></div></section>
-<section id="gallery"><div class="wrap"><h2>Gallery</h2><p class="sub">A look at ${esc(d.name)}</p><div class="gal">
-${[0,1,2,3,4,5].map((i) => `<div class="ph ph${i}"><div>${svg(t.icon, 54)}</div><span>${esc(["Our place","Our work","Our team","Happy customers","Inside view","More photos"][i])}</span></div>`).join("")}
-</div><p class="note">Your real photos go here — send them on WhatsApp and we add them.</p></div></section>
-<section id="enquiry" class="alt"><div class="wrap"><div class="two"><div><h2>Send an Enquiry</h2><p class="sub">We usually reply the same day</p>
-<div class="form"><input placeholder="Your name" disabled><input placeholder="Mobile number" disabled><textarea placeholder="How can we help you?" rows="3" disabled></textarea><span class="btn" style="margin:0">Send Enquiry</span>
-<p class="note">Enquiries come straight to your WhatsApp / email on the live website.</p></div></div>
-<div>${(d.address || d.city) ? `<iframe title="Map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${encodeURIComponent(d.name + (d.address ? ", " + d.address : d.city ? ", " + d.city : ""))}&output=embed"></iframe>` : ""}</div></div></div></section>
-<section id="contact"><div class="wrap"><h2>Visit or Contact</h2><p class="sub">We'd love to hear from you</p><div class="info">
-${d.address ? `<div class="card"><h3>📍 Address</h3><p>${esc(d.address)}</p>${d.maps_url ? `<p style="margin-top:8px"><a href="${esc(d.maps_url)}" target="_blank" rel="noopener" style="color:var(--c);font-weight:600">Get directions →</a></p>` : ""}</div>` : ""}
-${hours.length ? `<div class="card"><h3>🕒 Timings</h3><p>${hours.slice(0, 7).map(esc).join("<br>")}</p></div>` : ""}
-${tel ? `<div class="card"><h3>📞 Call / WhatsApp</h3><p><a href="tel:+${tel}">${esc(d.phone)}</a></p>${wa ? `<p style="margin-top:8px"><a href="${esc(wa)}" target="_blank" rel="noopener" style="color:#16a34a;font-weight:600">Chat on WhatsApp →</a></p>` : ""}</div>` : ""}
+<section id="about" class="soft"><div class="wrap split"><div class="shot rv"><img loading="lazy" src="${photoUrl(ph[1], 1000)}" alt="Sample photo"><div class="badge"><span>${svg(t.icon, 18)}</span>${esc(t.label)}${city ? ` in ${city}` : ""}</div></div>
+<div class="rv"><span class="eyebrow">About us</span><h2>Why customers choose ${esc(d.name)}</h2><p style="font-size:17px;color:#334155">${esc(c.about || "")}</p>
+<ul class="checks">${(c.why_us || []).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+<div class="ctas" style="margin-top:28px">${tel ? `<a class="pill p-main" href="tel:+${tel}">📞 ${cta}</a>` : ""}${wa ? `<a class="pill p-wa" href="${esc(wa)}" target="_blank" rel="noopener">💬 WhatsApp us</a>` : ""}</div></div></div></section>
+<section id="gallery"><div class="wrap"><div class="rv"><span class="eyebrow">Gallery</span><h2>A look inside</h2><p class="sub">Your own photos of ${esc(d.name)} replace these sample photos on the live website.</p></div>
+<div class="gal rv">${ph.slice(1, 5).concat(ph[0]).slice(0, 5).map((id, i) => `<figure><img loading="lazy" src="${photoUrl(id, i ? 700 : 1100)}" alt="Sample photo"></figure>`).join("")}</div></div></section>
+<section class="soft"><div class="wrap"><div class="rv"><span class="eyebrow">How it works</span><h2>Simple, quick, hassle-free</h2><p class="sub">Getting started with ${esc(d.name)} takes a minute.</p></div>
+<div class="steps"><div class="step rv"><h3>Call or WhatsApp</h3><p>Tell us what you need. We answer your questions quickly.</p></div>
+<div class="step rv"><h3>${t.key === "retail" || t.key === "food" ? "Order or visit" : "Book a time"}</h3><p>Pick a time that suits you, or drop by${city ? ` in ${city}` : ""}.</p></div>
+<div class="step rv"><h3>Get it done</h3><p>Friendly service and a clear price, start to finish.</p></div></div></div></section>
+<section id="enquiry"><div class="wrap"><div class="rv"><span class="eyebrow">Get in touch</span><h2>Send an enquiry</h2><p class="sub">We usually reply the same day.</p></div><div class="two">
+<div class="form rv"><input placeholder="Your name" disabled><input placeholder="Mobile number" disabled><textarea placeholder="How can we help you?" rows="4" disabled></textarea><span class="pill p-main" style="justify-content:center">Send enquiry</span>
+<p class="note" style="margin:0">On the live website enquiries come straight to your WhatsApp / email.</p></div>
+<div class="rv">${(d.address || d.city) ? `<iframe title="Map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${encodeURIComponent(d.name + (d.address ? ", " + d.address : d.city ? ", " + d.city : ""))}&output=embed"></iframe>` : `<div class="shot" style="aspect-ratio:auto;height:100%"><img loading="lazy" src="${photoUrl(ph[2], 900)}" alt="Sample photo"></div>`}</div></div></div></section>
+<section id="contact" class="soft"><div class="wrap"><div class="rv"><span class="eyebrow">Visit or contact</span><h2>We'd love to hear from you</h2></div><div class="info" style="margin-top:30px">
+${d.address ? `<div class="card rv"><h3>📍 Address</h3><p>${esc(d.address)}</p>${d.maps_url ? `<a class="mini" href="${esc(d.maps_url)}" target="_blank" rel="noopener">Get directions →</a>` : ""}</div>` : ""}
+${hours.length ? `<div class="card rv"><h3>🕒 Timings</h3><p>${hours.slice(0, 7).map(esc).join("<br>")}</p></div>` : ""}
+${tel ? `<div class="card rv"><h3>📞 Call / WhatsApp</h3><p><a href="tel:+${tel}">${esc(d.phone)}</a></p>${wa ? `<a class="mini" style="color:#16a34a" href="${esc(wa)}" target="_blank" rel="noopener">Chat on WhatsApp →</a>` : ""}</div>` : ""}
 </div></div></section>
-<section class="alt" id="get"><div class="wrap"><div class="offer"><div><h3>Like this website for ${esc(d.name)}?</h3>
-<p>${esc(OFFER())}. Made live in a few days by ${brand}. Your own photos, logo &amp; content can be added.<br>Call / WhatsApp: <b>${esc(PHONES())}</b></p></div>
-${preview ? `<span class="btn">Yes, I'm interested</span>` : `<form method="post" action="/demo/${esc(d.token)}/interest"><button class="btn">Yes, I'm interested</button></form>`}</div></div></section>
+<section id="get"><div class="wrap"><div class="offer rv"><div class="grid"><div>
+<span class="tag">No advance · pay after it's live</span><h2 style="margin-top:16px">Like this website for ${esc(d.name)}?</h2>
+<div class="price">₹${esc(PRICE())} <small>one-time, all inclusive</small></div>
+<p style="color:#aab3c5;margin:10px 0 26px">Premium design like this, made live in a few days by ${brand}. Your own photos, logo and content are added.</p>
+<div class="ctas">${preview ? `<span class="pill p-main" style="background:#fff;color:#0b1220">✅ Yes, I want this website</span>` : `<form method="post" action="/demo/${esc(d.token)}/interest" style="margin:0"><button class="pill p-main" style="background:#fff;color:#0b1220">✅ Yes, I want this website</button></form>`}
+${oursWa ? `<a class="pill p-wa" href="${esc(oursWa)}" target="_blank" rel="noopener">💬 WhatsApp ${esc(ours.slice(-10))}</a>` : ""}<a class="pill p-ghost" href="tel:+91${esc(ours.slice(-10))}">📞 Call us</a></div>
+<p style="color:#7c879d;font-size:13px;margin:16px 0 0">Call / WhatsApp: ${esc(PHONES())}</p></div>
+<ul>${feats.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></div></div></div></section>
 <footer><div class="wrap">© ${new Date().getFullYear()} ${esc(d.name)} · Sample design by ${brand} (<a href="https://fileconsult.store/web-design" target="_blank" rel="noopener">fileconsult.store</a>, ${esc(PHONES())}).
-Business details shown are from its public Google Business Profile. This sample page is private, not indexed by search engines, and is deleted automatically after ${DEMO_DAYS} days.</div></footer>
-${wa ? `<a class="float" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18a8 8 0 01-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1112 20zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.5 6.5 0 01-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.8 11.9 11.9 0 004.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 001.8-1.3 2.3 2.3 0 00.2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></a>` : ""}
+Business details shown are from its public Google Business Profile. Sample photos from Unsplash. This sample page is private, not indexed by search engines, and is deleted automatically after ${DEMO_DAYS} days.</div></footer>
+<div class="dock">${tel ? `<a class="d1" href="tel:+${tel}">📞 Call</a>` : ""}${wa ? `<a class="d2" href="${esc(wa)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}<a class="d3" href="#get">Get this site</a></div>
+<script>(function(){var io='IntersectionObserver' in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12}):null;
+document.querySelectorAll('.rv').forEach(function(el,i){el.style.transitionDelay=(i%4)*70+'ms';if(io)io.observe(el);else el.classList.add('in')});})();</script>
 </body></html>`;
 }
 
@@ -283,7 +379,7 @@ I came across ${d.name}${where} online and thought a fresh, mobile-friendly webs
 
 ${url}
 
-It has your services, address, timings, a map and Call / WhatsApp buttons, and it works well on mobile. Your own photos and logo can be added.
+It has your services, photos, address, timings, a map and Call / WhatsApp buttons, and it works well on mobile. Your own photos and logo replace the sample ones.
 
 If you like it, we can make it live on your own .in or .com domain with 1 year hosting for Rs ${PRICE()} fixed. You pay nothing in advance, only after the website is live and you are happy with it.
 

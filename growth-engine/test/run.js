@@ -211,7 +211,7 @@ let d3 = await wd.createDemo({ name: "Smile  Dental Care!", city: "mumbai" }); a
 // AI broken → template fallback; missing phone/address/hours → sections hidden
 let d4 = await wd.createDemo({ name: "BROKEN Hair Studio <b>", category: "Hair salon", city: "Pune" });
 assert.equal(d4.demo.ai_used, 0); assert.equal(d4.demo.theme, "salon");
-html = wd.renderDemo(d4.demo); assert.ok(!html.includes("tel:") && !html.includes("📍 Address") && !html.includes("🕒") && html.includes("BROKEN Hair Studio &lt;b&gt;"));
+html = wd.renderDemo(d4.demo); assert.ok(!(html.match(/tel:\+\d+/g) || []).some((x) => !x.endsWith("8839635379")) && !html.includes("📍 Address") && !html.includes("🕒") && html.includes("BROKEN Hair Studio &lt;b&gt;"));
 assert.equal((await wd.createDemo({ name: "  " })).skipped, "no_name");
 // public routes
 const demoReq = async (p, method = "GET", ua = "Mozilla/5.0") => { const { default: h } = await import("node:http"); return new Promise((res) => { const q = h.request(base + p, { method, headers: { host: "go.taxguruji.cloud", "user-agent": ua } }, (resp) => { let d = ""; resp.on("data", (c) => (d += c)); resp.on("end", () => res({ status: resp.statusCode, body: d, headers: resp.headers })); }); q.end(); }); };
