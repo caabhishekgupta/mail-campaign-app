@@ -116,16 +116,34 @@ export const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|rediffmail|rediff|hotma
 export const isFreeMail = (l) => l.email_type === "personal" || FREE_MAIL.test(String(l.domain || String(l.email || "").split("@")[1] || ""));
 const domainKey = (l) => (isFreeMail(l) ? String(l.email).toLowerCase() : l.domain);
 export const isLocalBiz = (l) => WEB_LOCAL.test(l.category || "") && !WEB_BIG.test(`${l.category || ""} ${l.company || ""}`);
+// Not buyers of a Rs 4,999 website: CA/legal/tax firms, IT/software/tech companies, factories, big companies (they already have sites or in-house teams).
+export const WEB_EXCLUDE = /\b(ca|cs|cma|it)\b|chartered|account|audit|tax|gst|legal|\blaw|lawyer|advocate|attorney|insolvenc|\bibc\b|trademark|patent|\bipr?\b|company secretar|consult|software|technolog|\btech\b|tech\b|techno|infotech|infosys|systems?\b|solutions?\b|digital|\bweb|\bapps?\b|saas|\bcrm\b|\berp\b|developer|marketing agenc|manufactur|industr|export|import|engineer|chemical|pharmaceut|plastic|polymer|steel|metal|forging|bank|financ|insurance|logistic|\b(ltd|limited|pvt|private|llp|corporation|corp|group|inc|plc)\b/i;
+// Listing/social pages are not the business's own website.
+const DIRECTORY = /justdial|indiamart|sulekha|tradeindia|exportersindia|facebook|instagram|google|goo\.gl|g\.page|maps|linkedin|wellfound|youtube|wa\.me|whatsapp|practo|lybrate|zomato|swiggy|magicpin|yelp|urbanclap|urbancompany|clinicspots|asklaila|nearbuy|housing\.com|99acres|magicbricks|linktr\.ee/i;
+export const hasOwnSite = (l) => !!l.website && !DIRECTORY.test(String(l.website));
+/** Website pitch only goes to small businesses that look like they have no website of their own. */
+export const isWebTarget = (l) => {
+  if (WEB_EXCLUDE.test(`${l.category || ""} ${l.company || ""}`)) return false;
+  if (hasOwnSite(l)) return false;
+  return isFreeMail(l) || isLocalBiz(l);   // free-mail address (gmail etc.), or a clearly local shop/clinic/salon type
+};
 function eligibleLeads(c, limit) {
   if (c.segment === "web_pitch") {
-    // Website pitch goes to every India business/professional lead (all lead types): small local businesses first, big companies last.
-    // Order: free-mail lead with no website (most likely has no site at all) > local shop/clinic > free-mail with a website > others > big companies.
-    const big = (l) => WEB_BIG.test(`${l.category || ""} ${l.company || ""}`);
-    const seen = new Set(); const rank = (l) => (big(l) ? 4 : isFreeMail(l) && !l.website ? 0 : isLocalBiz(l) ? 1 : isFreeMail(l) ? 2 : 3);
-    return eligibleLeadsRaw(c, 40000).filter((l) => { const k = String(l.company).toLowerCase().trim(); if (seen.has(k)) return false; seen.add(k); return true; })
+    // Only no-website small businesses. Free-mail ones first, then local shops/clinics with their own mail domain.
+    const seen = new Set(); const rank = (l) => (isFreeMail(l) ? 0 : 1);
+    return eligibleLeadsRaw(c, 40000).filter((l) => { if (!isWebTarget(l)) return false; const k = String(l.company).toLowerCase().trim(); if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((a, b) => rank(a) - rank(b) || a.id - b.id).slice(0, limit);
   }
   return eligibleLeadsRaw(c, limit);
+}
+/** Stop pitch enrollments for leads that are no longer targets (CA/IT/big firms, has own site). Returns count. */
+export function pruneWebPitch() {
+  let n = 0;
+  for (const r of db.prepare("SELECT l.*, e.id AS eid FROM enrollments e JOIN campaigns c ON c.id=e.campaign_id JOIN leads l ON l.id=e.lead_id WHERE c.segment='web_pitch' AND e.state='active'").all()) {
+    if (!isWebTarget(r)) { db.prepare("UPDATE enrollments SET state='stopped' WHERE id=?").run(r.eid); n++; }
+  }
+  if (n) log("outreach", `Website pitch: stopped ${n} enrollment(s) for non-target leads (CA/IT/big firms or already have a website)`);
+  return n;
 }
 function eligibleLeadsRaw(c, limit) {
   return db.prepare(`SELECT l.* FROM leads l
@@ -258,6 +276,7 @@ export async function sendDue() {
 
 export async function outreachTick() {
   await guardCampaigns();
+  if (getSetting("web_prune_day") !== istDay()) { setSetting("web_prune_day", istDay()); pruneWebPitch(); }   // once a day: drop non-target pitch leads
   const enrolled = enrollNew();
   if (enrolled) log("outreach", `Enrolled ${enrolled} new lead(s) into approved campaigns`);
   return sendDue();

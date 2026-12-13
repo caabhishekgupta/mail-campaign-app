@@ -300,8 +300,26 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   o.enrollNew();
   const en = (id) => db.prepare("SELECT 1 FROM enrollments WHERE lead_id=? AND campaign_id=?").get(id, camp);
   assert.ok(en(g1) && en(g2), "two different gmail businesses both enrolled (gmail.com is not one company)");
-  assert.ok(en(g3), "free-mail lead with a website still enrolled");
+  assert.ok(!en(g3), "lead that already has its own website is skipped");
   console.log("✓ web pitch: free-mail small businesses included, one per address, ranked first"); }
+// website pitch targets only no-website small businesses; CA / IT / big firms are dropped, also from running enrollments
+{ const o = await import("../src/agents/outreach.js"); const w = await import("../src/agents/webDemo.js");
+  const T = (company, category, extra = {}) => o.isWebTarget({ company, category, email: "x@gmail.com", domain: "gmail.com", email_type: "personal", ...extra });
+  assert.ok(T("Sharma Dental Clinic", "Dentist") && T("Glow Beauty Parlour", "Beauty salon") && T("Raju Kirana Store", "Grocery shop"));
+  for (const [co, cat] of [["Patel & Co Chartered Accountants", "CA firm"], ["P N Rao & Co", "Chartered accountant"], ["Brain Technosys", "IT services"], ["Kanhasoft", "Software development"], ["Trident Legal Services", "Law firm"], ["Gunjal Industries", "Manufacturer"], ["Quick Heal Technologies", ""], ["Shah Tax Consultants", "Tax consultant"], ["Big Auto Pvt Ltd", "Auto"]])
+    assert.ok(!T(co, cat), "not a target: " + co);
+  assert.ok(!T("Glow Salon", "Salon", { website: "https://glowsalon.in" }), "own website → skip");
+  assert.ok(T("Glow Salon", "Salon", { website: "https://www.justdial.com/Pune/glow-salon" }), "a Justdial page is not their own website");
+  assert.ok(o.isWebTarget({ company: "FitZone Gym", category: "Gym", email: "info@fitzone.in", domain: "fitzone.in", email_type: "business" }), "local business on own mail domain, no website known");
+  assert.ok(!o.isWebTarget({ company: "Velloni", category: "Fashion brand", email: "hello@velloni.com", domain: "velloni.com", email_type: "business" }), "company domain + not a local type → skip");
+  const camp = db.prepare("SELECT id FROM campaigns WHERE segment='web_pitch' AND status='approved' ORDER BY id DESC").get().id; const box = db.prepare("SELECT id FROM mailboxes WHERE purpose='web_pitch' AND active=1").get().id;
+  const ca = db.prepare("INSERT INTO leads(email,domain,segment,status,mx_ok,email_type,company,city,country,category) VALUES('office@abcca.in','abcca.in','web_pitch','verified',1,'business','ABC & Co Chartered Accountants','Pune','India','CA')").run().lastInsertRowid;
+  db.prepare("INSERT INTO enrollments(lead_id,campaign_id,mailbox_id,next_at) VALUES(?,?,?,datetime('now'))").run(ca, camp, box);
+  assert.ok(o.pruneWebPitch() >= 1); assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(ca).state, "stopped");
+  assert.equal(w.themeFor("Software development", "Kanhasoft").key !== "clinic", true, "software firm does not get the clinic design");
+  assert.notEqual(w.themeFor("Independent consultants", "X").key, "dental"); assert.notEqual(w.themeFor("Career guidance", "X").key, "auto"); assert.notEqual(w.themeFor("Office space", "X").key, "salon");
+  assert.equal(w.themeFor("Dental clinic").key, "dental"); assert.equal(w.themeFor("Car service").key, "auto"); assert.equal(w.themeFor("Beauty spa").key, "salon"); assert.equal(w.themeFor("Gift shop").key, "retail");
+  console.log("✓ web pitch targeting: only no-website small businesses; CA/IT/legal/factory/big firms skipped and stopped; theme words matched whole"); }
 console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
 // studio website on go.fileconsult.store
 { const { default: h } = await import("node:http");
