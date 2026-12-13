@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { db, encrypt, decrypt, mask, getSetting, setSetting, getJSON, setJSON, SESSION_SECRET, istMonth, istDay, log, PUBLIC_HOSTS } from "./db.js";
 import { budgetLeft, monthSpend, testKey } from "./ai.js";
 import { importRows } from "./agents/leadFinder.js";
-import { makeSamples, suggestCampaign } from "./agents/outreach.js";
+import { makeSamples, suggestCampaign, isWebTarget } from "./agents/outreach.js";
 import { verifyUnsub, suppressLead, mailboxCapacity, notifyOwner, transportFor, sendMail } from "./mailer.js";
 import * as scheduler from "./scheduler.js";
 import { createDemo, renderDemo, goneDemoPage, demoUrl, BRAND, OFFER, PHONES, pitchEmail } from "./agents/webDemo.js";
@@ -276,14 +276,18 @@ app.post("/api/mailboxes/:id/test", auth, wrap(async (req, res) => {
 }));
 
 // ---------- campaigns ----------
-app.get("/api/campaigns", auth, (req, res) => res.json(db.prepare(`SELECT c.*,
+app.get("/api/campaigns", auth, (req, res) => {
+  // website pitch: real target pool = verified India leads that pass the no-website small-business filter
+  const webTargets = db.prepare("SELECT company,category,email,domain,email_type,website FROM leads WHERE status='verified' AND mx_ok=1 AND company IS NOT NULL AND (country IS NULL OR country LIKE '%India%') AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.email=leads.email)").all().filter(isWebTarget).length;
+  res.json(db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id AND e.state='active') active,
   (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id) enrolled,
   (SELECT COUNT(*) FROM outreach o WHERE o.campaign_id=c.id AND o.status IN ('sent','bounced')) sent,
   (SELECT COUNT(*) FROM outreach o WHERE o.campaign_id=c.id AND o.status='bounced') bounced,
   (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id AND e.state='replied') replied,
   (SELECT COUNT(*) FROM replies r JOIN enrollments e ON e.id=r.enrollment_id WHERE e.campaign_id=c.id AND r.category IN ('interested','question')) hot,
   (SELECT COUNT(*) FROM leads l WHERE l.segment=c.segment AND l.status='verified' AND (l.email_type IN ('business','role') OR (c.segment='web_pitch' AND l.email_type='personal'))) ready
-  FROM campaigns c ORDER BY id DESC`).all()));
+  FROM campaigns c ORDER BY id DESC`).all().map((c) => (c.segment === "web_pitch" ? { ...c, ready: webTargets } : c)));
+});
 app.post("/api/campaigns", auth, (req, res) => {
   const b = req.body || {}; if (!b.name || !b.offer || !SEGMENTS.includes(b.segment)) return res.status(400).json({ error: "Name, lead type and offer required" });
   const r = db.prepare("INSERT INTO campaigns(name,segment,offer,language,cta,step_gaps,daily_new) VALUES(?,?,?,?,?,?,?)")
