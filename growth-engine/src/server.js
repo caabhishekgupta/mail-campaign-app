@@ -282,7 +282,7 @@ app.get("/api/campaigns", auth, (req, res) => res.json(db.prepare(`SELECT c.*,
   (SELECT COUNT(*) FROM outreach o WHERE o.campaign_id=c.id AND o.status='bounced') bounced,
   (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id AND e.state='replied') replied,
   (SELECT COUNT(*) FROM replies r JOIN enrollments e ON e.id=r.enrollment_id WHERE e.campaign_id=c.id AND r.category IN ('interested','question')) hot,
-  (SELECT COUNT(*) FROM leads l WHERE l.segment=c.segment AND l.status='verified' AND l.email_type IN ('business','role')) ready
+  (SELECT COUNT(*) FROM leads l WHERE l.segment=c.segment AND l.status='verified' AND (l.email_type IN ('business','role') OR (c.segment='web_pitch' AND l.email_type='personal'))) ready
   FROM campaigns c ORDER BY id DESC`).all()));
 app.post("/api/campaigns", auth, (req, res) => {
   const b = req.body || {}; if (!b.name || !b.offer || !SEGMENTS.includes(b.segment)) return res.status(400).json({ error: "Name, lead type and offer required" });

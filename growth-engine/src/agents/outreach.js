@@ -111,11 +111,17 @@ export async function makeSamples(campaignId) {
 // Website pitch is for small local businesses only (shops, clinics, salons...), never big companies.
 const WEB_LOCAL = /dent|clinic|doctor|hospital|physio|ayurved|homeo|salon|beauty|spa\b|parlou?r|restaurant|cafe|bakery|sweet|caterer|gym|fitness|yoga|coach|tuition|tutor|academy|school|institute|classes|boutique|jewel|optical|pharmacy|chemist|garage|car service|photograph|florist|tailor|interior|real ?estate|property|travel agen|tours|hotel|lodge|lawyer|advocate|architect|pet |veterin|laundry|printing|event|decorat|furniture|store|shop|kirana|studio/i;
 const WEB_BIG = /\b(ltd|limited|pvt|private|industr|export|manufactur|corporation|corp|group|llp|inc|enterprises? ltd|mills?|plc)\b/i;
+// Free mailbox providers: many small shops/clinics have no website and use these. For the website pitch they are the best leads.
+export const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|rediffmail|rediff|hotmail|outlook|live|msn|icloud|me|aol|proton|protonmail|zoho)\.(com|co\.in|in|me)$/i;
+export const isFreeMail = (l) => l.email_type === "personal" || FREE_MAIL.test(String(l.domain || String(l.email || "").split("@")[1] || ""));
+const domainKey = (l) => (isFreeMail(l) ? String(l.email).toLowerCase() : l.domain);
 export const isLocalBiz = (l) => WEB_LOCAL.test(l.category || "") && !WEB_BIG.test(`${l.category || ""} ${l.company || ""}`);
 function eligibleLeads(c, limit) {
   if (c.segment === "web_pitch") {
     // Website pitch goes to every India business/professional lead (all lead types): small local businesses first, big companies last.
-    const seen = new Set(); const rank = (l) => (isLocalBiz(l) ? 0 : WEB_BIG.test(`${l.category || ""} ${l.company || ""}`) ? 2 : 1);
+    // Order: free-mail lead with no website (most likely has no site at all) > local shop/clinic > free-mail with a website > others > big companies.
+    const big = (l) => WEB_BIG.test(`${l.category || ""} ${l.company || ""}`);
+    const seen = new Set(); const rank = (l) => (big(l) ? 4 : isFreeMail(l) && !l.website ? 0 : isLocalBiz(l) ? 1 : isFreeMail(l) ? 2 : 3);
     return eligibleLeadsRaw(c, 40000).filter((l) => { const k = String(l.company).toLowerCase().trim(); if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((a, b) => rank(a) - rank(b) || a.id - b.id).slice(0, limit);
   }
@@ -123,11 +129,11 @@ function eligibleLeads(c, limit) {
 }
 function eligibleLeadsRaw(c, limit) {
   return db.prepare(`SELECT l.* FROM leads l
-    WHERE (l.segment=? OR ?='web_pitch') AND l.status='verified' AND l.mx_ok=1 AND l.email_type IN ('business','role')
+    WHERE (l.segment=? OR ?='web_pitch') AND l.status='verified' AND l.mx_ok=1 AND l.email_type IN ('business','role'${c.segment === "web_pitch" ? ",'personal'" : ""})
       AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.email=l.email)
       ${c.segment === "web_pitch" ? "AND l.company IS NOT NULL AND length(trim(l.company)) BETWEEN 3 AND 80 AND (l.country IS NULL OR l.country LIKE '%India%')" : ""}
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND (e.state='active' OR e.created_at > datetime('now', ?)))
-      AND NOT EXISTS (SELECT 1 FROM leads l2 JOIN enrollments e2 ON e2.lead_id=l2.id WHERE l2.domain=l.domain AND e2.state='active')
+      AND (l.email_type='personal' OR NOT EXISTS (SELECT 1 FROM leads l2 JOIN enrollments e2 ON e2.lead_id=l2.id WHERE l2.domain=l.domain AND e2.state='active'))
     ORDER BY COALESCE(l.score,5) DESC, l.id ASC LIMIT ?`).all(c.segment, c.segment, `-${RECONTACT_DAYS} days`, limit);
 }
 
@@ -148,7 +154,7 @@ export function enrollNew() {
     const room = Math.min(c.daily_new, capToday) - today; if (room <= 0) continue;
     const seenDomains = new Set();
     for (const l of eligibleLeads(c, room * 2)) {
-      if (seenDomains.has(l.domain)) continue; seenDomains.add(l.domain);
+      const dk = domainKey(l); if (seenDomains.has(dk)) continue; seenDomains.add(dk);   // one per company domain; each free-mail address is its own business
       const mb = boxes[(l.id + c.id) % boxes.length];
       const r = db.prepare("INSERT OR IGNORE INTO enrollments(lead_id,campaign_id,mailbox_id,next_at) VALUES(?,?,?,datetime('now'))").run(l.id, c.id, mb.id);
       total += r.changes; if (seenDomains.size >= room) break;

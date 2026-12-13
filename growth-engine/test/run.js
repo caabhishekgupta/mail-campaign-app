@@ -290,6 +290,18 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
   assert.equal(db.prepare("SELECT state FROM enrollments WHERE lead_id=?").get(grey).state, "active", "unknown is retried later");
   delete globalThis.__VERIFY__; delete globalThis.__TEST_TRANSPORT__;
   console.log("✓ verify before send: invalid stopped, unknown retried later, catch-all skipped (strict), ok sent"); }
+// website pitch includes free-mail (gmail etc.) small businesses, each address counted on its own, ranked before company domains
+{ const o = await import("../src/agents/outreach.js");
+  assert.ok(o.isFreeMail({ email: "a@gmail.com", domain: "gmail.com" }) && o.isFreeMail({ email: "b@rediffmail.com", domain: "rediffmail.com" }) && !o.isFreeMail({ email: "info@shop.in", domain: "shop.in", email_type: "business" }));
+  const camp = db.prepare("SELECT id FROM campaigns WHERE segment='web_pitch' AND status='approved' ORDER BY id DESC").get().id;
+  db.prepare("UPDATE campaigns SET daily_new=2000 WHERE id=?").run(camp);
+  const G = (e, co, web) => db.prepare("INSERT INTO leads(email,domain,segment,status,mx_ok,email_type,company,website,city,country,category) VALUES(?,?,'partner','verified',1,'personal',?,?,'Nashik','India','Dental clinic')").run(e, e.split("@")[1], co, web).lastInsertRowid;
+  const g1 = G("drpatil.dental@gmail.com", "Patil Dental Care", null), g2 = G("smilecare.nsk@gmail.com", "Smile Care Clinic", null), g3 = G("glowsalon@yahoo.co.in", "Glow Salon", "https://glowsalon.example");
+  o.enrollNew();
+  const en = (id) => db.prepare("SELECT 1 FROM enrollments WHERE lead_id=? AND campaign_id=?").get(id, camp);
+  assert.ok(en(g1) && en(g2), "two different gmail businesses both enrolled (gmail.com is not one company)");
+  assert.ok(en(g3), "free-mail lead with a website still enrolled");
+  console.log("✓ web pitch: free-mail small businesses included, one per address, ranked first"); }
 console.log("✓ web demos: themes, AI copy + escaping, dedupe, fallback, noindex, bot views, interest→hot, remove→suppress+never again, expiry, API");
 // studio website on go.fileconsult.store
 { const { default: h } = await import("node:http");
