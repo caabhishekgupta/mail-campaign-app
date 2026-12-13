@@ -303,7 +303,9 @@ footer{background:#070b16;color:#9aa4b8;padding:36px 0 90px;font-size:13.5px}foo
 .dock{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:55;display:flex;gap:8px;background:rgba(11,18,32,.88);backdrop-filter:blur(14px);padding:8px;border-radius:999px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
 .dock a,.dock button{display:flex;align-items:center;gap:7px;padding:10px 16px;border-radius:999px;color:#fff;text-decoration:none;font-weight:700;font-size:14px;border:0;cursor:pointer;font-family:inherit}
 .dock .d1{background:var(--c)}.dock .d2{background:#16a34a}.dock .d3{background:#fff;color:#0b1220}
-@media(max-width:420px){.dock a,.dock button{padding:10px 12px;font-size:13px}}
+@media(max-width:600px){.dock{left:10px;right:10px;transform:none;bottom:10px;border-radius:18px}.dock a,.dock button{flex:1;justify-content:center;padding:12px 6px;font-size:13.5px;border-radius:12px}
+.sample{font-size:11.5px;padding:5px 0}.nav .wrap{height:60px}.logo{font-size:16px}.mark{width:36px;height:36px}.links .pill{padding:8px 13px;font-size:13.5px}.hero{min-height:auto}.hero .wrap{padding-top:44px;padding-bottom:80px}section{padding:64px 0}}
+.pill,.dock a,.dock button,.logo{white-space:nowrap}.logo{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .js .rv{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}.js .rv.in{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .rv{opacity:1;transform:none}}
 </style><script>document.documentElement.classList.add('js')</script></head><body>
@@ -311,7 +313,7 @@ footer{background:#070b16;color:#9aa4b8;padding:36px 0 90px;font-size:13.5px}foo
 ${preview ? "" : `<form method="post" action="/demo/${esc(d.token)}/remove" onsubmit="return confirm('Remove this sample page permanently?')"><button>Remove this page</button></form>`}</div></div>
 <div class="nav"><div class="wrap"><div class="logo"><div class="mark">${initials}</div>${esc(d.name)}</div>
 <div class="links"><a href="#services">Services</a><a href="#about">About</a><a href="#gallery">Gallery</a><a href="#contact">Contact</a>
-${tel ? `<a class="pill p-main" style="display:inline-flex" href="tel:+${tel}">📞 Call Now</a>` : `<a class="pill p-main" style="display:inline-flex" href="#contact">Contact</a>`}</div></div></div>
+${tel ? `<a class="pill p-main" style="display:inline-flex" href="tel:+${tel}">📞 Call</a>` : `<a class="pill p-main" style="display:inline-flex" href="#contact">Contact</a>`}</div></div></div>
 <header class="hero"><div class="bg" role="img" aria-label="Sample photo"></div><div class="blob b1"></div><div class="blob b2"></div><div class="wrap">
 <div class="rv"><span class="chip"><i></i>${d.rating ? `★ ${Number(d.rating).toFixed(1)}${d.rating_count ? ` · ${Number(d.rating_count)} Google reviews` : " on Google"}` : `${esc(t.label)}${city ? ` · ${city}` : ""}`}</span>
 <h1><span class="grad">${esc(c.headline || d.name)}</span></h1><p class="lead">${esc(c.subheadline || "")}</p>
