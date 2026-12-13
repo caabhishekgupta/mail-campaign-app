@@ -310,6 +310,7 @@ r = await demoReq("/demo/" + dl[0].token); assert.equal(r.status, 200); delete g
     assert.ok(!T(co, cat), "not a target: " + co);
   assert.ok(!T("Glow Salon", "Salon", { website: "https://glowsalon.in" }), "own website → skip");
   assert.ok(T("Glow Salon", "Salon", { website: "https://www.justdial.com/Pune/glow-salon" }), "a Justdial page is not their own website");
+  assert.ok(T("Prabhat Chappal", "Footwear shop", { website: "https://prabhat.ueniweb.com" }), "free builder page is not a proper website");
   assert.ok(o.isWebTarget({ company: "FitZone Gym", category: "Gym", email: "info@fitzone.in", domain: "fitzone.in", email_type: "business" }), "local business on own mail domain, no website known");
   assert.ok(!o.isWebTarget({ company: "Velloni", category: "Fashion brand", email: "hello@velloni.com", domain: "velloni.com", email_type: "business" }), "company domain + not a local type → skip");
   const camp = db.prepare("SELECT id FROM campaigns WHERE segment='web_pitch' AND status='approved' ORDER BY id DESC").get().id; const box = db.prepare("SELECT id FROM mailboxes WHERE purpose='web_pitch' AND active=1").get().id;
